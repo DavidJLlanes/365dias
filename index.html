@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#000000" />
-  <title>365dias.es — Galería virtual</title>
+  <title>365Fotos.es — Galería virtual</title>
   <meta name="description" content="365 obras. Un año. Una galería virtual de trazos y memoria." />
-  <meta property="og:title" content="365dias.es" />
+  <meta property="og:title" content="365Fotos.es" />
   <meta property="og:description" content="365 obras. Un año. Una galería virtual de trazos y memoria." />
   <meta property="og:type" content="website" />
   <link rel="icon" href="./favicon.ico" sizes="any" />
@@ -30,7 +30,7 @@
 </head>
 <body>
   <!-- Lienzo WebGL de la galería 3D -->
-  <div id="app" aria-label="Galería virtual 3D 365dias.es"></div>
+  <div id="app" aria-label="Galería virtual 3D 365Fotos.es"></div>
 
   <!-- Aviso solo si se abre directamente como file:// -->
   <div id="loader-overlay" class="is-hidden" aria-hidden="true">
@@ -50,7 +50,7 @@
         loaderText.style.lineHeight = '1.8';
         loaderText.style.letterSpacing = '0.03em';
         loaderText.innerHTML =
-          '<strong style="display:block;font-size:18px;letter-spacing:0.08em;margin-bottom:12px;">365dias.es</strong>' +
+          '<strong style="display:block;font-size:18px;letter-spacing:0.08em;margin-bottom:12px;">365Fotos.es</strong>' +
           'Los navegadores bloquean los módulos 3D al abrir <code>index.html</code> directamente como archivo (<code>file://</code>).<br><br>' +
           'Haz doble clic en <strong>ABRIR_GALERIA.bat</strong> en la carpeta del proyecto, o ejecuta:<br>' +
           '<code style="display:inline-block;margin-top:8px;padding:6px 12px;border:1px solid rgba(255,255,255,0.28);border-radius:4px;">python -m http.server 8080</code><br>' +
@@ -60,15 +60,15 @@
   </script>
 
   <!-- Logo persistente en la esquina superior izquierda dentro de la galería -->
-  <button id="site-logo" type="button" aria-label="Volver a la portada de 365dias.es">
+  <button id="site-logo" type="button" aria-label="Volver a la portada de 365Fotos.es">
     <svg viewBox="0 0 185 48" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-      <text x="0" y="38" fill="#ffffff" font-family="'Helvetica Neue', Helvetica, Inter, Arial, sans-serif" font-size="37" font-weight="700" letter-spacing="-0.8">365dias</text>
+      <text x="0" y="38" fill="#ffffff" font-family="'Helvetica Neue', Helvetica, Inter, Arial, sans-serif" font-size="37" font-weight="700" letter-spacing="-0.8">365Fotos</text>
       <text x="142" y="20" fill="#ffffff" font-family="'Helvetica Neue', Helvetica, Inter, Arial, sans-serif" font-size="14" font-weight="500" letter-spacing="0.2">.es</text>
     </svg>
   </button>
 
   <!-- Portada principal con cielo estrellado y enlace para entrar -->
-  <section id="intro-overlay" role="dialog" aria-modal="true" aria-label="Portada de 365dias.es">
+  <section id="intro-overlay" role="dialog" aria-modal="true" aria-label="Portada de 365Fotos.es">
     <canvas id="starfield-canvas" aria-hidden="true"></canvas>
     <div class="intro-content">
       <div class="landing-brand">365Fotos<span class="landing-sup">.es</span></div>
