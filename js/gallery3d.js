@@ -1,15 +1,10 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=14';
-import {
-  createFloorTileOverlayTexture,
-  createGalleryCeilingTexture,
-  createGalleryFloorTexture,
-  createGalleryWallTexture,
-  createOpeningTitleTexture,
-  createPillarGlowTexture
-} from './textures.js?v=14';
-import { createGallerySpotlights } from './spotlights.js?v=14';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=15';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=15';
+import { createGallerySpotlights } from './spotlights.js?v=15';
+import { createGalleryCeiling } from './ceiling.js?v=15';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=15';
 
 const TWO_PI = Math.PI * 2;
 
@@ -97,10 +92,8 @@ export class Gallery3D {
     this.pillarGroup = null;
     this.wallMesh = null;
     this.floorMesh = null;
-    this.floorTileMesh = null;
-    this.floorTileMat = null;
-    this.ceilingMesh = null;
-    this.ceilingMat = null;
+    this.ceiling = null;
+    this.finish = getActiveFinish();
     this.spotlights = null;
     this.topDownHitRing = null;
     this.openingTitleMesh = null;
@@ -110,8 +103,8 @@ export class Gallery3D {
     this.preloadTimer = null;
 
     // Objetos reutilizables para evitar allocaciones en el loop de 60fps
-    this.colorPillar = new THREE.Color('#8e8b84');
-    this.colorWall = new THREE.Color('#7f7c75');
+    this.colorPillar = new THREE.Color(this.finish.fogCenter);
+    this.colorWall = new THREE.Color(this.finish.fog);
     this.colorVoid = new THREE.Color('#000000');
     this.tempColor = new THREE.Color();
     this.tempForward = new THREE.Vector3();
@@ -138,70 +131,30 @@ export class Gallery3D {
     dirLight.position.set(0, 40, 0);
     this.scene.add(dirLight);
 
-    // 1. Suelo arquitectónico circular de microcemento pulido + losas de galería
-    const floorTex = createGalleryFloorTexture();
-    const floorGeo = new THREE.CircleGeometry(R + 0.5, 160);
-    const floorMat = new THREE.MeshBasicMaterial({
-      map: floorTex,
-      side: THREE.DoubleSide
-    });
-    this.floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    const floorY = GALLERY_CONFIG.floorY;
+    const ceilingY = GALLERY_CONFIG.architecture.ceilingY;
+
+    // 1. Suelo de la sala (acabado por píxel en finishes.js)
+    const floorGeo = new THREE.CircleGeometry(R + 0.5, 256);
+    this.floorMesh = new THREE.Mesh(floorGeo, createFloorMaterial(this.finish));
     this.floorMesh.rotation.x = -Math.PI / 2;
-    this.floorMesh.position.y = -4.2;
+    this.floorMesh.position.y = floorY;
     this.scene.add(this.floorMesh);
 
-    const floorTileTex = createFloorTileOverlayTexture();
-    const floorTileGeo = new THREE.CircleGeometry(R + 0.3, 160);
-    this.floorTileMat = new THREE.MeshBasicMaterial({
-      map: floorTileTex,
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false
-    });
-    this.floorTileMesh = new THREE.Mesh(floorTileGeo, this.floorTileMat);
-    this.floorTileMesh.rotation.x = -Math.PI / 2;
-    this.floorTileMesh.position.y = -4.18;
-    this.scene.add(this.floorTileMesh);
-
-    // 1b. Plafón perimetral de techo (solo visible desde dentro, oculto desde Vista Cenital)
-    const ceilingTex = createGalleryCeilingTexture();
-    const ceilingGeo = new THREE.RingGeometry(R - 24, R + 0.3, 180);
-    this.ceilingMat = new THREE.MeshBasicMaterial({
-      map: ceilingTex,
-      transparent: true,
-      opacity: 0.92,
-      side: THREE.FrontSide,
-      depthWrite: false
-    });
-    this.ceilingMesh = new THREE.Mesh(ceilingGeo, this.ceilingMat);
-    this.ceilingMesh.rotation.x = Math.PI / 2;
-    this.ceilingMesh.position.y = 3.25;
-    this.scene.add(this.ceilingMesh);
+    // 1b. Techo alto con lamas, ranura LED y claraboya (oculto desde la Vista Cenital)
+    this.ceiling = createGalleryCeiling(this.scene, this.finish);
 
     // 1c. Carril de techo y focos de museo (la luz de la pared sale de cada foco)
-    this.spotlights = createGallerySpotlights(this.scene, this.renderer);
-
-    // 2. Pared cilíndrica circular con halos de foco alineados 1 a 1 con los 365 cuadros
-    const wallTex = createGalleryWallTexture();
-    const wallGeo = new THREE.CylinderGeometry(
-      R + 0.16,
-      R + 0.16,
-      GALLERY_CONFIG.wallHeight,
-      256,
-      1,
-      true
-    );
-    const wallMat = new THREE.MeshBasicMaterial({
-      map: wallTex,
-      side: THREE.BackSide,
-      transparent: true,
-      depthWrite: false
+    this.spotlights = createGallerySpotlights(this.scene, this.renderer, {
+      wallIntensityScale: this.finish.washScale
     });
-    this.wallMesh = new THREE.Mesh(wallGeo, wallMat);
-    this.wallMesh.position.y = 4.2;
+
+    // 2. Pared cilíndrica del suelo al techo
+    const wallHeight = ceilingY - floorY + 0.6;
+    const wallGeo = new THREE.CylinderGeometry(R + 0.16, R + 0.16, wallHeight, 512, 1, true);
+    this.wallMesh = new THREE.Mesh(wallGeo, createWallMaterial(this.finish));
+    this.wallMesh.position.y = floorY - 0.3 + wallHeight / 2;
     this.wallMesh.renderOrder = 1;
-    // Con 365 (impar) y repeat=365, u=0.5 (-Z, Día 1) cae en el centro exacto 182.5 con offset 0
-    wallTex.offset.x = 0;
     this.scene.add(this.wallMesh);
 
     // Anillo invisible para raycasting en Vista Cenital
@@ -1203,12 +1156,8 @@ export class Gallery3D {
       this.scene.fog.density = THREE.MathUtils.lerp(galleryFog, 0.00025, tVoid);
 
       const ceilFade = 1 - THREE.MathUtils.smoothstep(tVoid, 0.04, 0.42);
-      if (this.ceilingMat) this.ceilingMat.opacity = 0.92 * ceilFade;
+      this.ceiling?.update(ceilFade);
       this.spotlights?.update(ceilFade, this.scene.fog.density, this.camPos);
-      if (this.floorTileMat) this.floorTileMat.opacity = 0.32 * ceilFade;
-      const archVisible = ceilFade > 0.01;
-      if (this.ceilingMesh) this.ceilingMesh.visible = archVisible;
-      if (this.floorTileMesh) this.floorTileMesh.visible = archVisible;
 
       if (!this.isFlightControlled) {
         this.camera.position.copy(this.camPos);
@@ -1222,11 +1171,8 @@ export class Gallery3D {
       this.scene.fog.color.copy(this.tempColor);
       this.scene.fog.density = THREE.MathUtils.lerp(0.0026, 0.0018, wallFactor);
 
-      if (this.ceilingMat) this.ceilingMat.opacity = 0.92;
+      this.ceiling?.update(1);
       this.spotlights?.update(1, this.scene.fog.density, this.camPos);
-      if (this.floorTileMat) this.floorTileMat.opacity = 0.32;
-      if (this.ceilingMesh) this.ceilingMesh.visible = true;
-      if (this.floorTileMesh) this.floorTileMesh.visible = true;
 
       if (!this.isFlightControlled) {
         this.camera.up.copy(this.tempVecUpGallery);
