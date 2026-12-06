@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG } from './config.js?v=16';
+import { GALLERY_CONFIG } from './config.js?v=17';
 
 /**
  * Acabados de la sala: pared, suelo y techo, dibujados por píxel en shader
@@ -191,12 +191,13 @@ export function createWallMaterial(finish) {
     uPanelH: { value: w.panelHeight || 3.4 },
     uPanels: { value: GALLERY_CONFIG.totalDays * (w.panelsPerPainting || 1) },
     uOverview: { value: 0 },
+    uCoveFade: { value: 1 },
     uOverviewColor: color('#86827a')
   };
   return makeMaterial(uniforms, {
     head: /* glsl */ `
       uniform vec3 uBase, uTop, uSkirting, uCoveColor;
-      uniform float uMottle, uFloorY, uCeilingY, uCoveGlow, uTravertine, uPanelH, uPanels, uOverview;
+      uniform float uMottle, uFloorY, uCeilingY, uCoveGlow, uTravertine, uPanelH, uPanels, uOverview, uCoveFade;
       uniform vec3 uOverviewColor;
     `,
     main: /* glsl */ `
@@ -239,8 +240,9 @@ export function createWallMaterial(finish) {
 
       // Luz rasante de la ranura LED donde la pared se encuentra con el techo
       float coveDist = max(uCeilingY - p.y, 0.0);
-      col += uCoveColor * uCoveGlow * exp(-coveDist * 0.9) * 0.9;
-      col += uCoveColor * uCoveGlow * exp(-coveDist * 0.22) * 0.12;
+      // (se apaga al salir de la sala para que no destelle en la transición cenital)
+      col += uCoveColor * uCoveGlow * uCoveFade * exp(-coveDist * 0.9) * 0.9;
+      col += uCoveColor * uCoveGlow * uCoveFade * exp(-coveDist * 0.22) * 0.12;
 
       // Vista cenital: vuelve al gris claro clásico
       col = mix(col, uOverviewColor, uOverview);

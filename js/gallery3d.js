@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=16';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=16';
-import { createGallerySpotlights } from './spotlights.js?v=16';
-import { createGalleryCeiling } from './ceiling.js?v=16';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=16';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=17';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=17';
+import { createGallerySpotlights } from './spotlights.js?v=17';
+import { createGalleryCeiling } from './ceiling.js?v=17';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=17';
 
 const TWO_PI = Math.PI * 2;
 
@@ -1142,11 +1142,10 @@ export class Gallery3D {
   }
 
   /** 0 = acabado de la sala, 1 = aspecto clásico claro de la vista cenital. */
-  setOverviewMix(v) {
-    if (this.overviewMix === v) return;
-    this.overviewMix = v;
+  setOverviewMix(v, coveFade = 1) {
     this.floorMesh.material.uniforms.uOverview.value = v;
     this.wallMesh.material.uniforms.uOverview.value = v;
+    this.wallMesh.material.uniforms.uCoveFade.value = coveFade;
   }
 
   updateAtmosphereAndCamera(elapsed) {
@@ -1168,7 +1167,9 @@ export class Gallery3D {
 
       const ceilFade = 1 - THREE.MathUtils.smoothstep(tVoid, 0.04, 0.42);
       this.ceiling?.update(ceilFade);
-      this.setOverviewMix(THREE.MathUtils.smoothstep(tVoid, 0.06, 0.6));
+      // Luz de la ranura del techo: se apaga en cuanto la cámara sube hacia el techo
+      const coveFade = ceilFade * (1 - THREE.MathUtils.smoothstep(this.camPos.y, 6, GALLERY_CONFIG.architecture.ceilingY));
+      this.setOverviewMix(THREE.MathUtils.smoothstep(tVoid, 0.06, 0.6), coveFade);
       this.spotlights?.update(ceilFade, this.scene.fog.density, this.camPos);
 
       if (!this.isFlightControlled) {
@@ -1184,7 +1185,7 @@ export class Gallery3D {
       this.scene.fog.density = THREE.MathUtils.lerp(0.0026, 0.0018, wallFactor);
 
       this.ceiling?.update(1);
-      this.setOverviewMix(0);
+      this.setOverviewMix(0, 1 - THREE.MathUtils.smoothstep(this.camPos.y, 6, GALLERY_CONFIG.architecture.ceilingY));
       this.spotlights?.update(1, this.scene.fog.density, this.camPos);
 
       if (!this.isFlightControlled) {
