@@ -1,7 +1,7 @@
-import { AudioEngine } from './audio.js?v=15';
-import { Gallery3D } from './gallery3d.js?v=15';
-import { PaintingTextureManager } from './textures.js?v=15';
-import { GalleryUI } from './ui.js?v=15';
+import { AudioEngine } from './audio.js?v=16';
+import { Gallery3D } from './gallery3d.js?v=16';
+import { PaintingTextureManager } from './textures.js?v=16';
+import { GalleryUI } from './ui.js?v=16';
 
 async function bootstrap() {
   const appContainer = document.getElementById('app');
