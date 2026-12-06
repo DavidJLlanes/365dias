@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=13';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=14';
 import {
   createFloorTileOverlayTexture,
   createGalleryCeilingTexture,
   createGalleryFloorTexture,
   createGalleryWallTexture,
   createOpeningTitleTexture,
-  createPillarGlowTexture,
-  createSpotBeamTexture
-} from './textures.js?v=13';
+  createPillarGlowTexture
+} from './textures.js?v=14';
+import { createGallerySpotlights } from './spotlights.js?v=14';
 
 const TWO_PI = Math.PI * 2;
 
@@ -101,17 +101,7 @@ export class Gallery3D {
     this.floorTileMat = null;
     this.ceilingMesh = null;
     this.ceilingMat = null;
-    this.trackRailMesh = null;
-    this.trackRailMat = null;
-    this.spotStemsMesh = null;
-    this.spotCansMesh = null;
-    this.spotCansMat = null;
-    this.spotBezelsMesh = null;
-    this.spotBezelsMat = null;
-    this.spotLensesMesh = null;
-    this.spotLensesMat = null;
-    this.spotBeamsMesh = null;
-    this.spotBeamsMat = null;
+    this.spotlights = null;
     this.topDownHitRing = null;
     this.openingTitleMesh = null;
 
@@ -188,112 +178,8 @@ export class Gallery3D {
     this.ceilingMesh.position.y = 3.25;
     this.scene.add(this.ceilingMesh);
 
-    // 1c. Carril arquitectónico pegado al muro (r = R - 0.24) para coincidencia exacta sin paralaje
-    const railRadius = R - 0.24;
-    const railGeo = new THREE.TorusGeometry(railRadius, 0.024, 10, 256);
-    this.trackRailMat = new THREE.MeshBasicMaterial({
-      color: 0x1e1d1a,
-      transparent: true,
-      opacity: 0.94
-    });
-    this.trackRailMesh = new THREE.Mesh(railGeo, this.trackRailMat);
-    this.trackRailMesh.rotation.x = Math.PI / 2;
-    this.trackRailMesh.position.y = 2.58;
-    this.scene.add(this.trackRailMesh);
-
-    const lightCount = GALLERY_CONFIG.totalDays;
-    const stemGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.12, 8);
-    const canGeo = new THREE.CylinderGeometry(0.034, 0.038, 0.18, 14);
-    const bezelGeo = new THREE.CylinderGeometry(0.039, 0.039, 0.02, 14);
-    const lensGeo = new THREE.CircleGeometry(0.03, 12);
-    const beamGeo = new THREE.CylinderGeometry(0.034, 0.34, 1.05, 14, 1, true);
-
-    this.spotCansMat = new THREE.MeshBasicMaterial({
-      color: 0x1b1a18,
-      transparent: true,
-      opacity: 0.96
-    });
-    this.spotBezelsMat = new THREE.MeshBasicMaterial({
-      color: 0xb39d74,
-      transparent: true,
-      opacity: 0.96
-    });
-    this.spotLensesMat = new THREE.MeshBasicMaterial({
-      color: 0xfff5dc,
-      transparent: true,
-      opacity: 0.98,
-      side: THREE.DoubleSide
-    });
-    this.spotBeamsMat = new THREE.MeshBasicMaterial({
-      map: createSpotBeamTexture(),
-      transparent: true,
-      opacity: 0.18,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    });
-
-    this.spotStemsMesh = new THREE.InstancedMesh(stemGeo, this.spotCansMat, lightCount);
-    this.spotCansMesh = new THREE.InstancedMesh(canGeo, this.spotCansMat, lightCount);
-    this.spotBezelsMesh = new THREE.InstancedMesh(bezelGeo, this.spotBezelsMat, lightCount);
-    this.spotLensesMesh = new THREE.InstancedMesh(lensGeo, this.spotLensesMat, lightCount);
-    this.spotBeamsMesh = new THREE.InstancedMesh(beamGeo, this.spotBeamsMat, lightCount);
-    this.spotBeamsMesh.renderOrder = 3;
-
-    const aimPitch = Math.atan2(0.24, 1.55); // Haz pegado directo a la parábola de luz de la pared
-    const dummy = new THREE.Object3D();
-    const headLocal = new THREE.Object3D();
-
-    for (let i = 0; i < lightCount; i++) {
-      const a = (i / lightCount) * TWO_PI;
-      const lx = railRadius * Math.sin(a);
-      const lz = -railRadius * Math.cos(a);
-
-      // Tija vertical desde el carril hasta el cabezal
-      dummy.position.set(lx, 2.52, lz);
-      dummy.rotation.set(0, -a, 0);
-      dummy.updateMatrix();
-      this.spotStemsMesh.setMatrixAt(i, dummy.matrix);
-
-      // Cabezal del foco orientado al cuadro correspondiente
-      dummy.position.set(lx, 2.45, lz);
-      dummy.rotation.set(0, -a, 0);
-      dummy.rotateX(aimPitch);
-      dummy.updateMatrix();
-      this.spotCansMesh.setMatrixAt(i, dummy.matrix);
-
-      // Aro metálico champagne en la boca frontal (-Y local)
-      headLocal.position.set(0, -0.085, 0);
-      headLocal.rotation.set(0, 0, 0);
-      headLocal.updateMatrix();
-      headLocal.matrix.premultiply(dummy.matrix);
-      this.spotBezelsMesh.setMatrixAt(i, headLocal.matrix);
-
-      // Lente cálida interior en la boca frontal
-      headLocal.position.set(0, -0.096, 0);
-      headLocal.rotation.set(Math.PI / 2, 0, 0);
-      headLocal.updateMatrix();
-      headLocal.matrix.premultiply(dummy.matrix);
-      this.spotLensesMesh.setMatrixAt(i, headLocal.matrix);
-
-      // Haz corto de transición directo hacia la parábola de luz en la pared
-      headLocal.position.set(0, -0.61, 0);
-      headLocal.rotation.set(0, 0, 0);
-      headLocal.updateMatrix();
-      headLocal.matrix.premultiply(dummy.matrix);
-      this.spotBeamsMesh.setMatrixAt(i, headLocal.matrix);
-    }
-
-    this.spotStemsMesh.instanceMatrix.needsUpdate = true;
-    this.spotCansMesh.instanceMatrix.needsUpdate = true;
-    this.spotBezelsMesh.instanceMatrix.needsUpdate = true;
-    this.spotLensesMesh.instanceMatrix.needsUpdate = true;
-    this.spotBeamsMesh.instanceMatrix.needsUpdate = true;
-
-    this.scene.add(this.spotStemsMesh);
-    this.scene.add(this.spotCansMesh);
-    this.scene.add(this.spotBezelsMesh);
-    this.scene.add(this.spotLensesMesh);
-    this.scene.add(this.spotBeamsMesh);
+    // 1c. Carril de techo y focos de museo (la luz de la pared sale de cada foco)
+    this.spotlights = createGallerySpotlights(this.scene, this.renderer);
 
     // 2. Pared cilíndrica circular con halos de foco alineados 1 a 1 con los 365 cuadros
     const wallTex = createGalleryWallTexture();
@@ -1318,20 +1204,10 @@ export class Gallery3D {
 
       const ceilFade = 1 - THREE.MathUtils.smoothstep(tVoid, 0.04, 0.42);
       if (this.ceilingMat) this.ceilingMat.opacity = 0.92 * ceilFade;
-      if (this.trackRailMat) this.trackRailMat.opacity = 0.92 * ceilFade;
-      if (this.spotCansMat) this.spotCansMat.opacity = 0.96 * ceilFade;
-      if (this.spotBezelsMat) this.spotBezelsMat.opacity = 0.94 * ceilFade;
-      if (this.spotLensesMat) this.spotLensesMat.opacity = 0.95 * ceilFade;
-      if (this.spotBeamsMat) this.spotBeamsMat.opacity = 0.18 * ceilFade;
+      this.spotlights?.update(ceilFade, this.scene.fog.density, this.camPos);
       if (this.floorTileMat) this.floorTileMat.opacity = 0.32 * ceilFade;
       const archVisible = ceilFade > 0.01;
       if (this.ceilingMesh) this.ceilingMesh.visible = archVisible;
-      if (this.trackRailMesh) this.trackRailMesh.visible = archVisible;
-      if (this.spotStemsMesh) this.spotStemsMesh.visible = archVisible;
-      if (this.spotCansMesh) this.spotCansMesh.visible = archVisible;
-      if (this.spotBezelsMesh) this.spotBezelsMesh.visible = archVisible;
-      if (this.spotLensesMesh) this.spotLensesMesh.visible = archVisible;
-      if (this.spotBeamsMesh) this.spotBeamsMesh.visible = archVisible;
       if (this.floorTileMesh) this.floorTileMesh.visible = archVisible;
 
       if (!this.isFlightControlled) {
@@ -1347,19 +1223,9 @@ export class Gallery3D {
       this.scene.fog.density = THREE.MathUtils.lerp(0.0026, 0.0018, wallFactor);
 
       if (this.ceilingMat) this.ceilingMat.opacity = 0.92;
-      if (this.trackRailMat) this.trackRailMat.opacity = 0.92;
-      if (this.spotCansMat) this.spotCansMat.opacity = 0.96;
-      if (this.spotBezelsMat) this.spotBezelsMat.opacity = 0.94;
-      if (this.spotLensesMat) this.spotLensesMat.opacity = 0.95;
-      if (this.spotBeamsMat) this.spotBeamsMat.opacity = 0.18;
+      this.spotlights?.update(1, this.scene.fog.density, this.camPos);
       if (this.floorTileMat) this.floorTileMat.opacity = 0.32;
       if (this.ceilingMesh) this.ceilingMesh.visible = true;
-      if (this.trackRailMesh) this.trackRailMesh.visible = true;
-      if (this.spotStemsMesh) this.spotStemsMesh.visible = true;
-      if (this.spotCansMesh) this.spotCansMesh.visible = true;
-      if (this.spotBezelsMesh) this.spotBezelsMesh.visible = true;
-      if (this.spotLensesMesh) this.spotLensesMesh.visible = true;
-      if (this.spotBeamsMesh) this.spotBeamsMesh.visible = true;
       if (this.floorTileMesh) this.floorTileMesh.visible = true;
 
       if (!this.isFlightControlled) {
