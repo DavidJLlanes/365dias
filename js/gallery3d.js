@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=12';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=13';
 import {
   createFloorTileOverlayTexture,
   createGalleryCeilingTexture,
@@ -9,7 +9,7 @@ import {
   createOpeningTitleTexture,
   createPillarGlowTexture,
   createSpotBeamTexture
-} from './textures.js?v=12';
+} from './textures.js?v=13';
 
 const TWO_PI = Math.PI * 2;
 

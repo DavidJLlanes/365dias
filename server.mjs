@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -13,6 +14,11 @@ const MANIFEST_PATH = path.join(IMAGES_DIR, 'manifest.json');
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number.parseInt(process.env.PORT || '8080', 10);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const IS_LOOPBACK_HOST = ['127.0.0.1', '::1', 'localhost'].includes(HOST);
+// Sin contraseña, /admin solo se permite en local (HOST de loopback y fuera de producción).
+const ADMIN_LOCKED = !ADMIN_PASSWORD && (IS_PRODUCTION || !IS_LOOPBACK_HOST);
+const SITE_NAME = '365Fotos.es';
 const TOTAL_DAYS = 365;
 const YEAR = 2026;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -63,8 +69,8 @@ function getTodayDayIndex() {
   const startOfYear = Date.UTC(YEAR, 0, 1);
   const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const diff = Math.floor((todayUtc - startOfYear) / 86400000) + 1;
-  if (diff < 1 || diff > TOTAL_DAYS) return 1;
-  return diff;
+  // Antes del año de la galería se muestra el día 1; después, el último día.
+  return Math.max(1, Math.min(TOTAL_DAYS, diff));
 }
 
 function isValidWebpBuffer(buf) {
@@ -128,17 +134,28 @@ async function scanAndSyncManifest() {
   return { manifest, sizesByDay };
 }
 
+function safeEqual(a, b) {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
 function checkAdminAuth(req, res) {
+  if (ADMIN_LOCKED) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Panel desactivado: define ADMIN_PASSWORD para usar /admin fuera de local.');
+    return false;
+  }
   if (!ADMIN_PASSWORD) return true;
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Basic ')) {
     const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf8');
     const sepIndex = decoded.indexOf(':');
     const pass = sepIndex >= 0 ? decoded.slice(sepIndex + 1) : '';
-    if (pass === ADMIN_PASSWORD) return true;
+    if (safeEqual(pass, ADMIN_PASSWORD)) return true;
   }
   res.writeHead(401, {
-    'WWW-Authenticate': 'Basic realm="365dias.es Admin"',
+    'WWW-Authenticate': `Basic realm="${SITE_NAME} Admin"`,
     'Content-Type': 'text/plain; charset=utf-8'
   });
   res.end('Autenticación requerida para acceder a /admin.');
@@ -276,6 +293,17 @@ async function handleApiPhotoDelete(res, day) {
   });
 }
 
+// Solo estos archivos y carpetas son públicos; el resto (.env, .git, server.mjs...) da 404.
+const PUBLIC_FILES = new Set(['index.html', 'favicon.ico', 'favicon.svg']);
+const PUBLIC_DIRS = ['js', 'css', 'images', 'audio'];
+
+function isPublicPath(relPath) {
+  const parts = relPath.split('/');
+  if (parts.some((p) => p === '' || p.startsWith('.'))) return false;
+  if (parts.length === 1) return PUBLIC_FILES.has(parts[0]);
+  return PUBLIC_DIRS.includes(parts[0]);
+}
+
 async function serveStaticFile(res, absPath, method = 'GET') {
   const normalizedRoot = path.resolve(ROOT_DIR);
   const normalizedTarget = path.resolve(absPath);
@@ -325,7 +353,14 @@ async function serveStaticFile(res, absPath, method = 'GET') {
 const server = http.createServer(async (req, res) => {
   try {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
-    const pathname = decodeURIComponent(reqUrl.pathname);
+    let pathname;
+    try {
+      pathname = decodeURIComponent(reqUrl.pathname);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Ruta no válida');
+      return;
+    }
     const method = req.method || 'GET';
 
     // Rutas protegidas bajo /admin y /api/admin
@@ -376,6 +411,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     const relPath = pathname.replace(/^\/+/, '');
+    if (!isPublicPath(relPath)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('No encontrado');
+      return;
+    }
     await serveStaticFile(res, path.join(ROOT_DIR, relPath), method);
   } catch (err) {
     const status = err?.statusCode || 500;
@@ -391,6 +431,10 @@ const server = http.createServer(async (req, res) => {
 await scanAndSyncManifest();
 
 server.listen(PORT, HOST, () => {
-  console.log(`Servidor 365dias.es activo en http://${HOST}:${PORT}`);
-  console.log(`Panel de administración disponible en http://${HOST}:${PORT}/admin`);
+  console.log(`Servidor ${SITE_NAME} activo en http://${HOST}:${PORT}`);
+  if (ADMIN_LOCKED) {
+    console.warn('AVISO: /admin está desactivado porque falta ADMIN_PASSWORD fuera de local.');
+  } else {
+    console.log(`Panel de administración disponible en http://${HOST}:${PORT}/admin`);
+  }
 });

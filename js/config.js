@@ -1,8 +1,8 @@
 /**
- * Configuración global de la galería 365dias.es
+ * Configuración global de la galería 365Fotos.es
  */
 export const GALLERY_CONFIG = {
-  siteName: '365dias.es',
+  siteName: '365Fotos.es',
   totalDays: 365,
   year: 2026,
 
