@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=13';
+import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=14';
 
 /**
  * Generador determinista de números pseudoaleatorios por día,
@@ -317,33 +317,16 @@ export function createGalleryCeilingTexture() {
   return tex;
 }
 
-export function createSpotBeamTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, 'rgba(255, 250, 234, 0.36)');
-  grad.addColorStop(0.25, 'rgba(255, 248, 230, 0.16)');
-  grad.addColorStop(0.65, 'rgba(255, 246, 226, 0.04)');
-  grad.addColorStop(1.0, 'rgba(255, 246, 226, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 64, 256);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 /**
- * Crea una textura repetible de pared circular con bañadores parabólicos de museo
- * alineados con precisión bajo cada foco (cero sobreexposición).
+ * Crea una textura repetible de pared circular (estuco mineral mate).
+ * La luz de los focos se añade en tiempo real desde spotlights.js.
  */
 export function createGalleryWallTexture() {
+  // 512 px por cuadro en horizontal y 2048 px en vertical: con 512 de alto cada
+  // píxel medía 0,05 unidades y las vetas se estiraban en franjas verticales.
   const width = 512;
-  const height = 512;
+  const height = 2048;
+  const vScale = height / 512;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -361,9 +344,9 @@ export function createGalleryWallTexture() {
   ctx.fillRect(0, 0, width, height);
 
   // 2. Vetas orgánicas de estuco / cal mineral (limewash) con envoltura horizontal sin costuras
-  for (let i = 0; i < 84; i++) {
+  for (let i = 0; i < 240; i++) {
     const cx = seededRandom(i * 13 + 7) * width;
-    const cy = 120 + seededRandom(i * 29 + 11) * 310;
+    const cy = (120 + seededRandom(i * 29 + 11) * 310) * vScale;
     const rx = 24 + seededRandom(i * 41 + 3) * 58;
     const ry = 18 + seededRandom(i * 53 + 19) * 44;
     const isLight = i % 2 === 0;
@@ -394,32 +377,7 @@ export function createGalleryWallTexture() {
     ctx.fillRect(0, 0, width, height);
   }
 
-  // 4. Parábola esculpida de luz (nace exactamente bajo el foco en y=294 y baña el cuadro)
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(256, 294);
-  ctx.quadraticCurveTo(372, 314, 452, 408);
-  ctx.lineTo(60, 408);
-  ctx.quadraticCurveTo(140, 314, 256, 294);
-  ctx.closePath();
-
-  const scallopGrad = ctx.createRadialGradient(256, 326, 14, 256, 344, 206);
-  scallopGrad.addColorStop(0.0, 'rgba(246, 242, 232, 0.72)');
-  scallopGrad.addColorStop(0.38, 'rgba(230, 226, 216, 0.46)');
-  scallopGrad.addColorStop(0.76, 'rgba(198, 194, 185, 0.15)');
-  scallopGrad.addColorStop(1.0, 'rgba(141, 137, 128, 0)');
-  ctx.filter = 'blur(10px)';
-  ctx.fillStyle = scallopGrad;
-  ctx.fill();
-  ctx.restore();
-
-  // Punto cálido superior justo donde incide el haz del foco (y=302)
-  const hotGrad = ctx.createRadialGradient(256, 304, 4, 256, 308, 72);
-  hotGrad.addColorStop(0.0, 'rgba(255, 251, 240, 0.42)');
-  hotGrad.addColorStop(0.55, 'rgba(245, 240, 228, 0.14)');
-  hotGrad.addColorStop(1.0, 'rgba(228, 224, 214, 0)');
-  ctx.fillStyle = hotGrad;
-  ctx.fillRect(160, 270, 192, 76);
+  // 4. La luz de los focos ya no se pinta aquí: la calcula spotlights.js desde cada foco
 
   // 5. Máscara alfa superior suave para fundirse sin línea con la atmósfera
   ctx.save();

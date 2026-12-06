@@ -14,6 +14,30 @@ export const GALLERY_CONFIG = {
   frameBorder: 0.075,
   wallHeight: 28.0,
   paintingCenterY: 0.0,
+  wallOffset: 0.16, // la pared está 0.16 por detrás de la cara del cuadro
+  floorY: -4.2,
+
+  // Focos de museo: carril de techo, proyectores orientables y su luz en la pared.
+  // La luz de la pared se calcula a partir de estos mismos valores, así que foco,
+  // haz y mancha de luz coinciden siempre.
+  spotlights: {
+    railY: 3.18,          // altura del carril (pegado al techo, y = 3.25)
+    wallGap: 1.3,         // distancia del carril a la pared
+    fixtureScale: 1.9,    // tamaño del proyector (el modelo está en unidades base)
+    pivotDrop: 0.2,       // del carril al eje de giro (unidades base del modelo)
+    lensOffset: 0.06,     // del eje de giro a la lente (unidades base del modelo)
+    aimY: 0.3,            // punto de la pared al que apunta cada foco
+    beamHalfAngleX: 30,   // semiapertura horizontal (grados)
+    beamHalfAngleY: 34,   // semiapertura vertical (grados)
+    color: '#fff0d6',
+    wallIntensity: 5.8,
+    volumeStrength: 0.05,
+    volumeEdge: 0.8,
+    detailedRange: 22,     // focos a cada lado de la cámara con el modelo completo
+    detailedDistance: 45,  // más lejos del muro que esto, todos usan el modelo ligero
+    trackWidth: 0.09,
+    trackHeight: 0.055
+  },
 
   // Exportación exacta del recorte para cada marco (relación 2.0 : 2.86 = 100 : 143)
   photoExportWidth: 1000,
