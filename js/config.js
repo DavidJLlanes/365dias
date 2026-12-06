@@ -12,16 +12,32 @@ export const GALLERY_CONFIG = {
   paintingHeight: 2.86,
   frameDepth: 0.08,
   frameBorder: 0.075,
-  wallHeight: 28.0,
   paintingCenterY: 0.0,
   wallOffset: 0.16, // la pared está 0.16 por detrás de la cara del cuadro
   floorY: -4.2,
+
+  // Techo alto: lamas de madera, ranura LED perimetral y claraboya central.
+  // El carril de focos sigue a la altura de antes, colgado con varillas.
+  architecture: {
+    ceilingY: 14.0,          // ~7 m de altura libre (la vista está a 4,2 sobre el suelo)
+    coveWidth: 0.9,          // ranura de luz entre el techo y la pared
+    coveColor: '#ffe2b3',
+    coveWallGlow: 0.55,
+    oculusRadius: 9.0,       // claraboya sobre el centro de la sala
+    skylightColor: '#fff6e6',
+    slatPitch: 0.62,         // paso de las lamas concéntricas
+    rodEvery: 5,             // una varilla de cuelgue cada N focos
+    rodColor: '#151413'
+  },
+
+  // Acabado de pared y suelo: 'noche' | 'calida' | 'piedra' (se puede probar con ?acabado=)
+  finish: 'noche',
 
   // Focos de museo: carril de techo, proyectores orientables y su luz en la pared.
   // La luz de la pared se calcula a partir de estos mismos valores, así que foco,
   // haz y mancha de luz coinciden siempre.
   spotlights: {
-    railY: 3.18,          // altura del carril (pegado al techo, y = 3.25)
+    railY: 3.18,          // altura del carril (cuelga del techo con varillas)
     wallGap: 1.3,         // distancia del carril a la pared
     fixtureScale: 1.9,    // tamaño del proyector (el modelo está en unidades base)
     pivotDrop: 0.2,       // del carril al eje de giro (unidades base del modelo)

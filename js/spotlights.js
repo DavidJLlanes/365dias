@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG } from './config.js?v=14';
+import { GALLERY_CONFIG } from './config.js?v=15';
 
 /**
  * Iluminación de museo: carril de techo, 365 proyectores de diseño y la luz que
@@ -453,7 +453,7 @@ function buildBeamVolumes(rig, matrices) {
 /**
  * Crea todo el sistema de iluminación y devuelve un controlador para la escena.
  */
-export function createGallerySpotlights(scene, renderer) {
+export function createGallerySpotlights(scene, renderer, options = {}) {
   const s = GALLERY_CONFIG.spotlights;
   const rig = getSpotlightRig();
   const env = createStudioEnvironment(renderer);
@@ -553,7 +553,7 @@ export function createGallerySpotlights(scene, renderer) {
   applyLod(-1);
 
   const track = buildTrack(rig);
-  const wash = buildWallWash(rig, s.wallIntensity);
+  const wash = buildWallWash(rig, s.wallIntensity * (options.wallIntensityScale ?? 1));
   const volumes = buildBeamVolumes(rig, matrices);
 
   scene.add(track.group, fixtureGroup, wash.mesh, volumes.mesh);
