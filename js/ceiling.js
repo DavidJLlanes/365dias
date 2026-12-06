@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG } from './config.js?v=17';
-import { createCeilingMaterial } from './finishes.js?v=17';
-import { getSpotlightRig } from './spotlights.js?v=17';
+import { GALLERY_CONFIG } from './config.js?v=18';
+import { createCeilingMaterial } from './finishes.js?v=18';
+import { getSpotlightRig } from './spotlights.js?v=18';
 
 /**
  * Techo alto de la sala y varillas de las que cuelga el carril de focos.
