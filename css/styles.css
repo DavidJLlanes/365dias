@@ -1,0 +1,1107 @@
+/* ==========================================================================
+   365dias.es — Estilos fieles al diseño minimalista original
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000000;
+  color: #ffffff;
+  font-family: "Helvetica Neue", Helvetica, Inter, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+#app canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+/* ==========================================================================
+   Loader inicial
+   ========================================================================== */
+
+#loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.85s ease, visibility 0.85s ease;
+}
+
+#loader-overlay.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#loader-ring-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.loader-center-text {
+  position: relative;
+  font-size: 20px;
+  font-weight: 300;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.loader-sup {
+  font-size: 11px;
+  vertical-align: super;
+  opacity: 0.72;
+  margin-left: 2px;
+}
+
+/* ==========================================================================
+   Logo superior izquierdo (solo visible dentro de la galería)
+   ========================================================================== */
+
+#site-logo {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  width: 122px;
+  height: 32px;
+  z-index: 9002;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity, transform;
+  transform: translateY(-6px);
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.35));
+  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.15s, transform 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.15s;
+}
+
+body.hud-visible #site-logo {
+  opacity: 0.85;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+body.hud-visible #site-logo:hover {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   Portada principal (cielo estrellado + 365.es + ENTRAR)
+   ========================================================================== */
+
+#intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  will-change: opacity, transform;
+  transform: scale(1);
+  transition:
+    opacity 1.15s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1.25s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 1.15s ease;
+}
+
+#intro-overlay.is-hidden {
+  opacity: 0;
+  transform: scale(1.045);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#starfield-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.intro-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 24px;
+  padding: 24px;
+}
+
+.landing-brand {
+  font-size: 24px;
+  font-weight: 300;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.landing-sup {
+  font-size: 12px;
+  vertical-align: super;
+  opacity: 0.78;
+  margin-left: 2px;
+}
+
+.intro-enter-btn {
+  position: relative;
+  background: transparent;
+  border: none;
+  padding: 10px 22px 12px;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.9);
+  transition: color 0.3s ease, opacity 0.4s ease;
+}
+
+.intro-enter-btn:hover {
+  color: #ffffff;
+}
+
+.intro-btn-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  padding-left: 0.28em;
+}
+
+.intro-btn-line {
+  display: block;
+  width: 56px;
+  height: 1px;
+  margin: 10px auto 0;
+  background: rgba(255, 255, 255, 0.65);
+  transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
+}
+
+.intro-enter-btn:hover .intro-btn-line {
+  width: 82px;
+  background: #ffffff;
+}
+
+.intro-footnote {
+  margin-top: 38px;
+  font-size: 10px;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  line-height: 1.85;
+  color: rgba(255, 255, 255, 0.45);
+  max-width: 720px;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+}
+
+.intro-footnote.is-visible {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   Minimapa superior derecho
+   ========================================================================== */
+
+#minimap {
+  position: fixed;
+  top: 10px;
+  right: 20px;
+  width: 148px;
+  height: 148px;
+  transform: scale(0.7);
+  transform-origin: right top;
+  z-index: 100;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity, transform;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.35));
+  transition:
+    opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.22s,
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#minimap:active {
+  transform: scale(0.66);
+}
+
+body.hud-visible #minimap {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.minimap-ring {
+  stroke-dasharray: 283;
+  stroke-dashoffset: 0;
+  transition: stroke 0.45s ease, stroke-width 0.45s ease;
+}
+
+#minimap.is-topdown .minimap-ring {
+  stroke: rgba(255, 255, 255, 0.96);
+  stroke-width: 1.35;
+}
+
+.minimap-pulse-ring {
+  transform-origin: 74px 74px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.minimap-pulse-ring.is-pulsing {
+  animation: minimap-click-pulse 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes minimap-click-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.88;
+  }
+  100% {
+    transform: scale(1.62);
+    opacity: 0;
+  }
+}
+
+.minimap-ripple-ring {
+  animation: minimap-ripple 3.5s ease-out infinite;
+}
+
+@keyframes minimap-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  75% {
+    transform: scale(3.4);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(3.4);
+    opacity: 0;
+  }
+}
+
+.minimap-hover-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.86);
+  background: rgba(255, 255, 255, 0.94);
+  color: rgba(130, 130, 130, 0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s ease, transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#minimap:hover .minimap-hover-badge {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* ==========================================================================
+   Contador inferior izquierdo (N / 365) + flechas de día / mes
+   ========================================================================== */
+
+#day-counter {
+  position: fixed;
+  bottom: 14px;
+  left: 16px;
+  z-index: 210;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.38);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+}
+
+body.hud-visible #day-counter {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.counter-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+}
+
+.counter-nav-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.84);
+  cursor: pointer;
+  transition:
+    color 0.25s ease,
+    background-color 0.28s ease,
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.counter-nav-btn.is-double {
+  width: 30px;
+}
+
+.counter-nav-btn svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.42));
+}
+
+.counter-nav-btn polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.18;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    transform 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.3s ease;
+}
+
+.counter-nav-btn .chev-outer {
+  opacity: 0.86;
+}
+
+.counter-nav-btn .chev-inner {
+  opacity: 0.46;
+}
+
+.counter-nav-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.counter-nav-btn:hover .chev-outer,
+.counter-nav-btn:hover .chev-inner {
+  opacity: 1;
+}
+
+.counter-nav-btn.is-prev:hover .chev-outer {
+  transform: translateX(-1.8px);
+}
+
+.counter-nav-btn.is-prev:hover .chev-inner {
+  transform: translateX(-0.7px);
+}
+
+.counter-nav-btn.is-next:hover .chev-outer {
+  transform: translateX(1.8px);
+}
+
+.counter-nav-btn.is-next:hover .chev-inner {
+  transform: translateX(0.7px);
+}
+
+.counter-nav-btn:active {
+  transform: scale(0.9);
+}
+
+.counter-date-whisper {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translate(-50%, 5px);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 0.35s ease,
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.counter-date-whisper.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.day-digits {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.digit-slot {
+  display: inline-block;
+  height: 20px;
+  line-height: 20px;
+  overflow: hidden;
+}
+
+.digit-roller {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.digit-roller span {
+  height: 20px;
+  line-height: 20px;
+  display: block;
+}
+
+.counter-slash {
+  display: inline-block;
+  width: 1px;
+  height: 15px;
+  background: rgba(255, 255, 255, 0.72);
+  transform: rotate(45deg);
+  margin: 0 3px;
+}
+
+.counter-total {
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Ecualizador de audio inferior derecho
+   ========================================================================== */
+
+#audio-toggle {
+  position: fixed;
+  bottom: 5px;
+  right: 20px;
+  width: 44px;
+  height: 44px;
+  z-index: 200;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 4px;
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.35));
+  transition: opacity 0.8s ease;
+}
+
+body.hud-visible #audio-toggle {
+  opacity: 0.88;
+  pointer-events: auto;
+}
+
+#audio-toggle:hover {
+  opacity: 1;
+}
+
+.eq-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 14px;
+}
+
+.eq-bar {
+  width: 2.5px;
+  height: 3px;
+  background: #ffffff;
+  border-radius: 1px;
+  transition: height 0.25s ease;
+}
+
+#audio-toggle.eq-on .eq-bar.b1 {
+  animation: eq1 1.6s ease-in-out infinite alternate;
+}
+
+#audio-toggle.eq-on .eq-bar.b2 {
+  animation: eq2 2.0s ease-in-out infinite alternate;
+}
+
+#audio-toggle.eq-on .eq-bar.b3 {
+  animation: eq3 1.75s ease-in-out infinite alternate;
+}
+
+#audio-toggle.eq-on .eq-bar.b4 {
+  animation: eq4 2.25s ease-in-out infinite alternate;
+}
+
+@keyframes eq1 {
+  0% { height: 3px; }
+  50% { height: 10px; }
+  100% { height: 5px; }
+}
+
+@keyframes eq2 {
+  0% { height: 5px; }
+  50% { height: 13px; }
+  100% { height: 4px; }
+}
+
+@keyframes eq3 {
+  0% { height: 8px; }
+  50% { height: 4px; }
+  100% { height: 12px; }
+}
+
+@keyframes eq4 {
+  0% { height: 4px; }
+  50% { height: 11px; }
+  100% { height: 6px; }
+}
+
+/* ==========================================================================
+   Guía sutil de controles
+   ========================================================================== */
+
+#controls-guide {
+  position: fixed;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+
+#controls-guide.is-visible {
+  opacity: 0.9;
+}
+
+.guide-wheel-dot {
+  animation: guide-wheel 2.2s ease-in-out infinite;
+}
+
+@keyframes guide-wheel {
+  0%, 100% { transform: translateY(0); opacity: 0.5; }
+  50% { transform: translateY(5px); opacity: 1; }
+}
+
+/* ==========================================================================
+   UI de Vista Detalle de Cuadro
+   ========================================================================== */
+
+#detail-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#detail-ui.is-active {
+  opacity: 1;
+}
+
+.dp-label {
+  position: fixed;
+  top: 84%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #ffffff;
+  text-align: center;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+}
+
+.dp-label-mask {
+  overflow: hidden;
+  padding: 4px 12px;
+}
+
+.dp-label-inner {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  will-change: transform, opacity;
+  transform: translateY(18px);
+  opacity: 0;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+}
+
+.dp-label-inner.is-switching {
+  transform: translateY(-10px);
+  opacity: 0;
+  transition: transform 0.16s ease-in, opacity 0.16s ease-in;
+}
+
+#detail-ui.is-active .dp-label-inner {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+#detail-ui.is-active .dp-label-inner.is-switching {
+  transform: translateY(-10px);
+  opacity: 0;
+}
+
+.dp-label-day {
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.85;
+  letter-spacing: 0.05em;
+}
+
+.dp-label-sep {
+  font-size: 16px;
+  font-weight: 300;
+  opacity: 0.55;
+}
+
+.dp-label-date {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Botones de navegación izquierda / derecha */
+.dp-nav {
+  position: fixed;
+  top: 50%;
+  width: 96px;
+  height: 96px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.08s;
+}
+
+.dp-nav.prev {
+  left: 24px;
+  transform: translate(-14px, -50%);
+}
+
+.dp-nav.next {
+  right: 24px;
+  transform: translate(14px, -50%);
+}
+
+#detail-ui.is-active .dp-nav {
+  pointer-events: auto;
+  opacity: 0.85;
+  transform: translate(0, -50%);
+}
+
+.dp-nav .nav-arm {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 38px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
+}
+
+.dp-nav.prev .arm-a {
+  transform-origin: left center;
+  transform: translate(-14px, 0) rotate(-45deg);
+}
+
+.dp-nav.prev .arm-b {
+  transform-origin: left center;
+  transform: translate(-14px, 0) rotate(45deg);
+}
+
+.dp-nav.next .arm-a {
+  transform-origin: right center;
+  transform: translate(-24px, 0) rotate(45deg);
+}
+
+.dp-nav.next .arm-b {
+  transform-origin: right center;
+  transform: translate(-24px, 0) rotate(-45deg);
+}
+
+.dp-nav:hover .nav-arm {
+  background: rgba(180, 180, 180, 0.9);
+}
+
+.dp-nav.prev:hover .nav-arm {
+  margin-left: -5px;
+}
+
+.dp-nav.next:hover .nav-arm {
+  margin-left: 5px;
+}
+
+/* Botón de cierre "×" (compartido por vista detalle y vista cenital) */
+.dp-close-btn {
+  position: fixed;
+  top: 92%;
+  left: 50%;
+  width: 84px;
+  height: 84px;
+  transform: translate(-50%, -50%) scale(0.86);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.14s, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.14s;
+}
+
+#detail-ui.is-active .dp-close-btn,
+#topdown-ui.is-active .topdown-close-btn {
+  pointer-events: auto;
+  opacity: 0.85;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.dp-close-btn .close-line {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 56px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
+}
+
+.dp-close-btn .l1 {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.dp-close-btn .l2 {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.dp-close-btn:hover .close-line {
+  background: rgba(180, 180, 180, 0.85);
+}
+
+.dp-close-btn:hover .l1 {
+  transform: translate(-50%, -50%) rotate(135deg);
+}
+
+.dp-close-btn:hover .l2 {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+/* Punto blanco sutil de cursor en detalle */
+.dp-cursor {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+#detail-ui.is-active .dp-cursor.is-visible {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   UI de Vista Cenital (Top-Down)
+   ========================================================================== */
+
+#topdown-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 145;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#topdown-ui.is-active {
+  opacity: 1;
+}
+
+.tdl-center-wrap {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, calc(-100% + 0.5px));
+  width: calc(var(--td-r, 240px) * 1.56);
+}
+
+.tdl-text-wrap {
+  min-height: 1.05em;
+  line-height: 1.05;
+  margin-bottom: clamp(4px, calc(var(--td-r, 240px) * 0.022), 10px);
+  text-align: center;
+  font-size: clamp(11px, calc(var(--td-r, 240px) * 0.092), 34px);
+  font-weight: 100;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+}
+
+.tdl-char {
+  display: inline-block;
+  opacity: 0;
+  will-change: transform, opacity, filter;
+  transform: translateY(10px);
+  filter: blur(4px);
+  transition:
+    opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tdl-char.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+}
+
+.tdl-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transform: scaleX(0);
+  transform-origin: center center;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition:
+    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.65s ease;
+}
+
+.tdl-bar-row.is-revealed {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.tdl-bar-row.is-done {
+  gap: 0;
+}
+
+.tdl-bar {
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.28);
+  position: relative;
+  overflow: hidden;
+}
+
+.tdl-bar-fill {
+  height: 100%;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
+  background: rgba(255, 255, 255, 0.92);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tdl-percent {
+  font-size: 28px;
+  font-weight: 100;
+  color: rgba(255, 255, 255, 0.85);
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.45s ease;
+}
+
+.tdl-percent.is-done {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+#topdown-ui .topdown-close-btn {
+  top: calc(50% + var(--td-r, 240px) * 0.54);
+  width: clamp(44px, calc(var(--td-r, 240px) * 0.24), 84px);
+  height: clamp(44px, calc(var(--td-r, 240px) * 0.24), 84px);
+  transform: translate(-50%, -50%) scale(0.75) rotate(-45deg);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#topdown-ui.is-active .topdown-close-btn {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.75) rotate(-45deg);
+}
+
+#topdown-ui.is-active .topdown-close-btn.is-revealed {
+  opacity: 0.88;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) scale(1) rotate(0deg);
+}
+
+.topdown-close-btn .close-line {
+  width: clamp(30px, calc(var(--td-r, 240px) * 0.17), 56px);
+}
+
+#topdown-hover-pill {
+  position: fixed;
+  z-index: 160;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  transform: translate(14px, -50%) scale(0.92);
+  transition: opacity 0.22s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+}
+
+#topdown-hover-pill.is-visible {
+  opacity: 1;
+  transform: translate(14px, -50%) scale(1);
+}
+
+/* ==========================================================================
+   Adaptación móvil
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  #site-logo {
+    width: 104px;
+    top: 16px;
+    left: 16px;
+  }
+
+  #minimap {
+    top: 8px;
+    right: 12px;
+    transform: scale(0.58);
+  }
+
+  #minimap:active {
+    transform: scale(0.54);
+  }
+
+  #controls-guide {
+    display: none;
+  }
+
+  .dp-nav {
+    width: 56px;
+    height: 56px;
+  }
+
+  .dp-nav .nav-arm {
+    width: 26px;
+  }
+
+  .dp-nav.prev {
+    left: 6px;
+  }
+
+  .dp-nav.next {
+    right: 6px;
+  }
+
+  .dp-label {
+    top: 82%;
+  }
+
+  .dp-label-date {
+    font-size: 20px;
+  }
+
+  .dp-close-btn:not(.topdown-close-btn) {
+    top: 90%;
+  }
+
+  #day-counter {
+    bottom: 12px;
+    left: 10px;
+    font-size: 14px;
+    gap: 1px;
+  }
+
+  .counter-nav-btn {
+    width: 26px;
+    height: 28px;
+  }
+
+  .counter-nav-btn.is-double {
+    width: 27px;
+  }
+
+  .counter-readout {
+    padding: 0 4px;
+    gap: 4px;
+  }
+}

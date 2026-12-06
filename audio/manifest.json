@@ -1,0 +1,10 @@
+{
+  "useExternalFiles": true,
+  "files": {
+    "ambient": "audio/ambient.mp3",
+    "air": null,
+    "click": null,
+    "hover": null,
+    "attention": null
+  }
+}

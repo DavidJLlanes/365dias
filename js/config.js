@@ -1,0 +1,86 @@
+/**
+ * Configuración global de la galería 365dias.es
+ */
+export const GALLERY_CONFIG = {
+  siteName: '365dias.es',
+  totalDays: 365,
+  year: 2026,
+
+  // Geometría del anillo circular 3D
+  ringRadius: 162.65,
+  paintingWidth: 2.0,
+  paintingHeight: 2.86,
+  frameDepth: 0.08,
+  frameBorder: 0.075,
+  wallHeight: 28.0,
+  paintingCenterY: 0.0,
+
+  // Exportación exacta del recorte para cada marco (relación 2.0 : 2.86 = 100 : 143)
+  photoExportWidth: 1000,
+  photoExportHeight: 1430,
+  photoWebpQuality: 0.8,
+
+  // Distancias de cámara
+  centerOffsetRadius: 11.5,
+  wallViewDistance: 6.2,
+  detailViewDistance: 4.95,
+  topDownHeight: 430,
+
+  // Texto que aparece en 3D sobre el primer cuadro
+  openingTitle: 'El comienzo',
+
+  // Nombres de meses en español (cortos para fechas y minimapa)
+  monthsShort: [
+    'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+    'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
+  ],
+  cardinalMonths: {
+    top: 'Ene',
+    right: 'Abr',
+    bottom: 'Jul',
+    left: 'Oct'
+  }
+};
+
+/**
+ * Convierte el índice de día (1..365) a etiqueta legible en español.
+ */
+export function formatDayInfo(dayIndex, year = GALLERY_CONFIG.year) {
+  const clamped = Math.max(1, Math.min(GALLERY_CONFIG.totalDays, dayIndex));
+  const date = new Date(Date.UTC(year, 0, clamped));
+  const dayOfMonth = date.getUTCDate();
+  const monthName = GALLERY_CONFIG.monthsShort[date.getUTCMonth()];
+  return {
+    dayNumber: clamped,
+    dayLabel: `Día ${clamped}`,
+    dateLabel: `${dayOfMonth} ${monthName}`,
+    fullLabel: `Día ${clamped} · ${dayOfMonth} ${monthName}`
+  };
+}
+
+/**
+ * Avanza o retrocede un número de días dentro del año (1..365) de forma circular.
+ */
+export function stepDayByDays(dayIndex, dayDelta) {
+  const total = GALLERY_CONFIG.totalDays;
+  return ((dayIndex - 1 + dayDelta) % total + total) % total + 1;
+}
+
+/**
+ * Avanza o retrocede por meses manteniendo el día del mes (acotado al fin de mes).
+ */
+export function stepDayByMonths(dayIndex, monthDelta, year = GALLERY_CONFIG.year) {
+  const clamped = Math.max(1, Math.min(GALLERY_CONFIG.totalDays, dayIndex));
+  const currentDate = new Date(Date.UTC(year, 0, clamped));
+  const currentMonth = currentDate.getUTCMonth();
+  const currentDayOfMonth = currentDate.getUTCDate();
+
+  const targetMonth = ((currentMonth + monthDelta) % 12 + 12) % 12;
+  const daysInTargetMonth = new Date(Date.UTC(year, targetMonth + 1, 0)).getUTCDate();
+  const targetDayOfMonth = Math.min(currentDayOfMonth, daysInTargetMonth);
+
+  const targetDate = Date.UTC(year, targetMonth, targetDayOfMonth);
+  const jan1 = Date.UTC(year, 0, 1);
+  const resultDay = Math.round((targetDate - jan1) / 86400000) + 1;
+  return Math.max(1, Math.min(GALLERY_CONFIG.totalDays, resultDay));
+}

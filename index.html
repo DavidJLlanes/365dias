@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#000000" />
+  <title>365dias.es — Galería virtual</title>
+  <meta name="description" content="365 obras. Un año. Una galería virtual de trazos y memoria." />
+  <meta property="og:title" content="365dias.es" />
+  <meta property="og:description" content="365 obras. Un año. Una galería virtual de trazos y memoria." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="./favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/helvetica-neue-5" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300;400;500;700&display=swap" />
+  <link rel="stylesheet" href="./css/styles.css?v=12" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js",
+        "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/+esm"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Lienzo WebGL de la galería 3D -->
+  <div id="app" aria-label="Galería virtual 3D 365dias.es"></div>
+
+  <!-- Aviso solo si se abre directamente como file:// -->
+  <div id="loader-overlay" class="is-hidden" aria-hidden="true">
+    <div class="loader-center-text" id="loader-center-text">365<span class="loader-sup">.es</span></div>
+  </div>
+
+  <script>
+    if (window.location.protocol === 'file:') {
+      var loaderOverlay = document.getElementById('loader-overlay');
+      var loaderText = document.getElementById('loader-center-text');
+      if (loaderOverlay) loaderOverlay.classList.remove('is-hidden');
+      if (loaderText) {
+        loaderText.style.maxWidth = '540px';
+        loaderText.style.padding = '24px';
+        loaderText.style.textAlign = 'center';
+        loaderText.style.fontSize = '13px';
+        loaderText.style.lineHeight = '1.8';
+        loaderText.style.letterSpacing = '0.03em';
+        loaderText.innerHTML =
+          '<strong style="display:block;font-size:18px;letter-spacing:0.08em;margin-bottom:12px;">365dias.es</strong>' +
+          'Los navegadores bloquean los módulos 3D al abrir <code>index.html</code> directamente como archivo (<code>file://</code>).<br><br>' +
+          'Haz doble clic en <strong>ABRIR_GALERIA.bat</strong> en la carpeta del proyecto, o ejecuta:<br>' +
+          '<code style="display:inline-block;margin-top:8px;padding:6px 12px;border:1px solid rgba(255,255,255,0.28);border-radius:4px;">python -m http.server 8080</code><br>' +
+          '<span style="display:block;margin-top:8px;opacity:0.7;">y abre <strong>http://127.0.0.1:8080</strong></span>';
+      }
+    }
+  </script>
+
+  <!-- Logo persistente en la esquina superior izquierda dentro de la galería -->
+  <button id="site-logo" type="button" aria-label="Volver a la portada de 365dias.es">
+    <svg viewBox="0 0 185 48" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+      <text x="0" y="38" fill="#ffffff" font-family="'Helvetica Neue', Helvetica, Inter, Arial, sans-serif" font-size="37" font-weight="700" letter-spacing="-0.8">365dias</text>
+      <text x="142" y="20" fill="#ffffff" font-family="'Helvetica Neue', Helvetica, Inter, Arial, sans-serif" font-size="14" font-weight="500" letter-spacing="0.2">.es</text>
+    </svg>
+  </button>
+
+  <!-- Portada principal con cielo estrellado y enlace para entrar -->
+  <section id="intro-overlay" role="dialog" aria-modal="true" aria-label="Portada de 365dias.es">
+    <canvas id="starfield-canvas" aria-hidden="true"></canvas>
+    <div class="intro-content">
+      <div class="landing-brand">365<span class="landing-sup">.es</span></div>
+      <button id="intro-enter-btn" class="intro-enter-btn is-visible" type="button">
+        <span class="intro-btn-label">Entrar</span>
+        <span class="intro-btn-line" aria-hidden="true"></span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Minimapa circular superior derecho -->
+  <button id="minimap" type="button" aria-label="Abrir vista cenital del año completo">
+    <svg id="minimap-svg" viewBox="0 0 148 148" width="148" height="148" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="minimap-center-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+          <stop offset="40%" stop-color="#fff8e8" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id="minimap-dir-grad" x1="50%" y1="100%" x2="50%" y2="0%">
+          <stop offset="0%" stop-color="#ff0033" stop-opacity="0.72" />
+          <stop offset="100%" stop-color="#ff0033" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+
+      <!-- Halo central del pilar -->
+      <circle cx="74" cy="74" r="14" fill="url(#minimap-center-glow)" />
+
+      <!-- Aro principal y pulso de clic -->
+      <circle class="minimap-ring" cx="74" cy="74" r="45" fill="none" stroke="rgba(255,255,255,0.68)" stroke-width="1" />
+      <circle id="minimap-pulse-ring" class="minimap-pulse-ring" cx="74" cy="74" r="45" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="1" />
+
+      <!-- Marcas cardinales -->
+      <line x1="74" y1="26" x2="74" y2="32" stroke="rgba(255,255,255,0.55)" stroke-width="0.9" />
+      <line x1="122" y1="74" x2="116" y2="74" stroke="rgba(255,255,255,0.55)" stroke-width="0.9" />
+      <line x1="74" y1="122" x2="74" y2="116" stroke="rgba(255,255,255,0.55)" stroke-width="0.9" />
+      <line x1="26" y1="74" x2="32" y2="74" stroke="rgba(255,255,255,0.55)" stroke-width="0.9" />
+
+      <!-- Etiquetas de meses -->
+      <text x="74" y="18" text-anchor="middle" fill="rgba(255,255,255,0.88)" font-size="11" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">Ene</text>
+      <text x="131" y="77.5" text-anchor="middle" fill="rgba(255,255,255,0.88)" font-size="11" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">Abr</text>
+      <text x="74" y="137" text-anchor="middle" fill="rgba(255,255,255,0.88)" font-size="11" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">Jul</text>
+      <text x="17" y="77.5" text-anchor="middle" fill="rgba(255,255,255,0.88)" font-size="11" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">Oct</text>
+
+      <!-- Cono direccional y punto activo de posición -->
+      <g id="minimap-marker" transform="translate(74, 74)">
+        <g id="minimap-cone" transform="rotate(0)">
+          <polygon points="0,0 -8,-26 8,-26" fill="url(#minimap-dir-grad)" />
+        </g>
+        <circle class="minimap-ripple-ring" cx="0" cy="0" r="3" fill="none" stroke="rgba(255,0,51,0.55)" stroke-width="1" />
+        <circle cx="0" cy="0" r="3.1" fill="#ff0033" />
+      </g>
+    </svg>
+
+    <div class="minimap-hover-badge" aria-hidden="true">
+      <span class="badge-l1">VISTA</span>
+      <span class="badge-l2">CENITAL</span>
+    </div>
+  </button>
+
+  <!-- Contador inferior izquierdo (Mes / Día / N / 365 / Día / Mes) -->
+  <nav id="day-counter" aria-label="Navegación rápida por día y mes" aria-live="polite">
+    <div id="counter-date-whisper" class="counter-date-whisper" aria-hidden="true">1 ene</div>
+
+    <button id="nav-prev-month" class="counter-nav-btn is-double is-prev" type="button" aria-label="Mes anterior" title="Mes anterior">
+      <svg viewBox="0 0 18 16" width="14" height="13" aria-hidden="true">
+        <polyline class="chev-outer" points="9.5,2.5 4,8 9.5,13.5" />
+        <polyline class="chev-inner" points="14.5,2.5 9,8 14.5,13.5" />
+      </svg>
+    </button>
+
+    <button id="nav-prev-day" class="counter-nav-btn is-single is-prev" type="button" aria-label="Día anterior" title="Día anterior">
+      <svg viewBox="0 0 12 16" width="10" height="13" aria-hidden="true">
+        <polyline class="chev-outer" points="8.5,2.5 3,8 8.5,13.5" />
+      </svg>
+    </button>
+
+    <div class="counter-readout">
+      <div id="day-digits" class="day-digits">1</div>
+      <span class="counter-slash" aria-hidden="true"></span>
+      <span class="counter-total">365</span>
+    </div>
+
+    <button id="nav-next-day" class="counter-nav-btn is-single is-next" type="button" aria-label="Día siguiente" title="Día siguiente">
+      <svg viewBox="0 0 12 16" width="10" height="13" aria-hidden="true">
+        <polyline class="chev-outer" points="3.5,2.5 9,8 3.5,13.5" />
+      </svg>
+    </button>
+
+    <button id="nav-next-month" class="counter-nav-btn is-double is-next" type="button" aria-label="Mes siguiente" title="Mes siguiente">
+      <svg viewBox="0 0 18 16" width="14" height="13" aria-hidden="true">
+        <polyline class="chev-inner" points="3.5,2.5 9,8 3.5,13.5" />
+        <polyline class="chev-outer" points="8.5,2.5 14,8 8.5,13.5" />
+      </svg>
+    </button>
+  </nav>
+
+  <!-- Botón de ecualizador de audio inferior derecho -->
+  <button id="audio-toggle" class="eq-on" type="button" aria-label="Silenciar">
+    <span class="eq-bars" aria-hidden="true">
+      <span class="eq-bar b1"></span>
+      <span class="eq-bar b2"></span>
+      <span class="eq-bar b3"></span>
+      <span class="eq-bar b4"></span>
+    </span>
+  </button>
+
+  <!-- Guía sutil de controles -->
+  <div id="controls-guide" aria-hidden="true">
+    <svg viewBox="0 0 500 44" width="500" height="44" xmlns="http://www.w3.org/2000/svg">
+      <!-- Grupo WASD -->
+      <g transform="translate(18, 6)" stroke="rgba(255,255,255,0.72)" fill="none" stroke-width="1">
+        <rect x="0" y="14" width="16" height="16" rx="2.5" />
+        <rect x="20" y="0" width="16" height="16" rx="2.5" />
+        <rect x="20" y="14" width="16" height="16" rx="2.5" />
+        <rect x="40" y="14" width="16" height="16" rx="2.5" />
+        <g fill="rgba(255,255,255,0.85)" stroke="none" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="middle">
+          <text x="8" y="25">A</text>
+          <text x="28" y="11">W</text>
+          <text x="28" y="25">S</text>
+          <text x="48" y="25">D</text>
+        </g>
+      </g>
+      <text x="90" y="26" fill="rgba(255,255,255,0.75)" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10" letter-spacing="1.6">MOVER</text>
+
+      <!-- Ratón animado central -->
+      <g transform="translate(238, 5)">
+        <rect x="0" y="0" width="22" height="33" rx="11" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="1.1" />
+        <line class="guide-wheel-dot" x1="11" y1="8" x2="11" y2="14" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
+      </g>
+
+      <!-- Grupo Flechas -->
+      <text x="348" y="26" fill="rgba(255,255,255,0.75)" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="10" letter-spacing="1.6" text-anchor="end">VISTA</text>
+      <g transform="translate(364, 6)" stroke="rgba(255,255,255,0.72)" fill="none" stroke-width="1">
+        <rect x="0" y="14" width="16" height="16" rx="2.5" />
+        <rect x="20" y="0" width="16" height="16" rx="2.5" />
+        <rect x="20" y="14" width="16" height="16" rx="2.5" />
+        <rect x="40" y="14" width="16" height="16" rx="2.5" />
+        <g fill="rgba(255,255,255,0.85)" stroke="none" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="middle">
+          <text x="8" y="25">←</text>
+          <text x="28" y="11">↑</text>
+          <text x="28" y="25">↓</text>
+          <text x="48" y="25">→</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <!-- UI de Vista Detalle de Cuadro -->
+  <div id="detail-ui" aria-hidden="true" inert>
+    <div class="dp-label">
+      <div class="dp-label-mask">
+        <div class="dp-label-inner">
+          <span class="dp-label-day">Día 1</span>
+          <span class="dp-label-sep">|</span>
+          <span class="dp-label-date">1 ene</span>
+        </div>
+      </div>
+    </div>
+
+    <button class="dp-nav prev" type="button" aria-label="Obra anterior">
+      <span class="nav-arm arm-a"></span>
+      <span class="nav-arm arm-b"></span>
+    </button>
+
+    <button class="dp-nav next" type="button" aria-label="Obra siguiente">
+      <span class="nav-arm arm-a"></span>
+      <span class="nav-arm arm-b"></span>
+    </button>
+
+    <button class="dp-close-btn" type="button" aria-label="Cerrar vista de detalle">
+      <span class="close-line l1"></span>
+      <span class="close-line l2"></span>
+    </button>
+
+    <div class="dp-cursor" aria-hidden="true"></div>
+  </div>
+
+  <!-- UI de Vista Cenital (Top-Down) -->
+  <div id="topdown-ui" aria-hidden="true" inert>
+    <div class="tdl-center-wrap">
+      <div class="tdl-text-wrap" id="tdl-text-wrap"></div>
+      <div class="tdl-bar-row">
+        <div class="tdl-bar"><div class="tdl-bar-fill" id="tdl-bar-fill"></div></div>
+        <div class="tdl-percent" id="tdl-percent">0%</div>
+      </div>
+    </div>
+
+    <button class="dp-close-btn topdown-close-btn" type="button" aria-label="Cerrar vista cenital">
+      <span class="close-line l1"></span>
+      <span class="close-line l2"></span>
+    </button>
+
+    <div id="topdown-hover-pill" aria-hidden="true"></div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=12"></script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#09090b" />
+  <title>Admin — 365dias.es</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/admin.css?v=1" />
+</head>
+<body>
+  <header class="admin-topbar">
+    <div class="topbar-left">
+      <a class="brand-link" href="/">365dias<span class="brand-sup">.es</span></a>
+      <span class="brand-divider">/</span>
+      <span class="brand-section">Panel de fotos</span>
+    </div>
+
+    <div class="topbar-center">
+      <div class="progress-summary">
+        <span id="stats-count">0 / 365</span>
+        <span class="stats-label">marcos completos</span>
+      </div>
+      <div class="progress-track" aria-hidden="true">
+        <div id="stats-progress-fill" class="progress-fill"></div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <a class="btn btn-ghost" href="/" target="_blank" rel="noopener">Ver galería 3D ↗</a>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <!-- Estudio de subida y recorte exacto -->
+    <section id="studio-section" class="studio-card" aria-label="Subir y recortar fotografía">
+      <div class="studio-header">
+        <div class="day-heading-wrap">
+          <div class="day-eyebrow">Marco de destino</div>
+          <div class="day-title-row">
+            <h1 id="selected-day-title" class="selected-day-title">Día 1 · 1 ene</h1>
+            <span id="selected-day-status" class="status-badge is-empty">Marco vacío</span>
+          </div>
+          <p class="day-hint">La foto ocupará todo el interior del marco hasta el borde negro, sin título ni texto.</p>
+        </div>
+
+        <div class="day-picker-controls">
+          <button id="prev-day-btn" class="btn btn-icon" type="button" title="Día anterior" aria-label="Día anterior">‹</button>
+          <select id="day-select" class="day-select" aria-label="Seleccionar día del año"></select>
+          <button id="next-day-btn" class="btn btn-icon" type="button" title="Día siguiente" aria-label="Día siguiente">›</button>
+          <button id="jump-next-empty-btn" class="btn btn-secondary" type="button">Siguiente libre</button>
+          <button id="jump-today-btn" class="btn btn-ghost" type="button">Hoy</button>
+        </div>
+      </div>
+
+      <div class="studio-body">
+        <!-- Columna izquierda: visor de recorte interactivo con marco negro exacto -->
+        <div class="cropper-stage">
+          <div id="crop-frame-bezel" class="crop-frame-bezel">
+            <div id="crop-viewport" class="crop-viewport">
+              <canvas id="crop-canvas"></canvas>
+
+              <div id="crop-grid" class="crop-grid" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+              </div>
+
+              <!-- Zona de arrastrar / seleccionar cuando no hay imagen cargada -->
+              <div id="crop-empty-state" class="crop-empty-state">
+                <div id="existing-bg-preview" class="existing-bg-preview" hidden>
+                  <img id="existing-bg-img" alt="Foto actual del día seleccionado" />
+                  <div class="existing-bg-scrim"></div>
+                </div>
+
+                <div class="drop-prompt">
+                  <div class="drop-icon" aria-hidden="true">+</div>
+                  <p id="drop-title" class="drop-title">Arrastra una foto aquí</p>
+                  <p class="drop-sub">o pega con Ctrl+V · relación exacta 2.0 : 2.86</p>
+                  <div class="drop-actions">
+                    <button id="choose-file-btn" class="btn btn-primary" type="button">Seleccionar foto</button>
+                    <button id="edit-existing-btn" class="btn btn-secondary" type="button" hidden>Recortar foto actual</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <input id="photo-file-input" type="file" accept="image/*" hidden />
+        </div>
+
+        <!-- Columna derecha: controles de encuadre, vista previa y subida -->
+        <aside class="cropper-sidebar">
+          <div class="control-block">
+            <div class="control-header">
+              <label for="zoom-slider">Zoom del encuadre</label>
+              <span id="zoom-value" class="control-value">100%</span>
+            </div>
+            <div class="zoom-row">
+              <button id="zoom-out-btn" class="btn btn-icon-sm" type="button" aria-label="Alejar">−</button>
+              <input id="zoom-slider" type="range" min="100" max="400" step="1" value="100" disabled />
+              <button id="zoom-in-btn" class="btn btn-icon-sm" type="button" aria-label="Acercar">+</button>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <div class="control-label">Ajustes rápidos</div>
+            <div class="tool-buttons">
+              <button id="rotate-left-btn" class="btn btn-secondary btn-sm" type="button" disabled>↶ −90°</button>
+              <button id="rotate-right-btn" class="btn btn-secondary btn-sm" type="button" disabled>↷ +90°</button>
+              <button id="reset-crop-btn" class="btn btn-secondary btn-sm" type="button" disabled>Centrar</button>
+              <button id="toggle-grid-btn" class="btn btn-secondary btn-sm is-active" type="button" aria-pressed="true">Cuadrícula</button>
+            </div>
+          </div>
+
+          <div class="control-block preview-block">
+            <div class="control-label">Vista previa en el marco</div>
+            <div class="wall-preview">
+              <div class="wall-frame-mini">
+                <img id="mini-preview-img" alt="Vista previa recortada en el marco" hidden />
+                <div id="mini-preview-empty" class="mini-preview-empty">Sin imagen</div>
+              </div>
+            </div>
+            <div id="export-meta" class="export-meta">
+              Salida: 1000 × 1430 px · WebP 80%
+            </div>
+            <div id="resolution-note" class="resolution-note" hidden></div>
+          </div>
+
+          <div class="sidebar-actions">
+            <button id="replace-file-btn" class="btn btn-ghost" type="button" hidden>Elegir otra foto</button>
+            <button id="upload-btn" class="btn btn-primary btn-block" type="button" disabled>
+              Guardar foto en el Día 1
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Gestor de los 365 marcos -->
+    <section class="manager-section" aria-label="Gestión de fotos por día">
+      <div class="manager-header">
+        <div>
+          <h2 class="manager-title">Todos los días del año</h2>
+          <p class="manager-subtitle">Selecciona cualquier día para subir, sustituir o eliminar su fotografía.</p>
+        </div>
+
+        <div class="manager-filters">
+          <div class="filter-group">
+            <select id="month-filter" class="filter-select" aria-label="Filtrar por mes">
+              <option value="all">Todos los meses</option>
+              <option value="0">Enero</option>
+              <option value="1">Febrero</option>
+              <option value="2">Marzo</option>
+              <option value="3">Abril</option>
+              <option value="4">Mayo</option>
+              <option value="5">Junio</option>
+              <option value="6">Julio</option>
+              <option value="7">Agosto</option>
+              <option value="8">Septiembre</option>
+              <option value="9">Octubre</option>
+              <option value="10">Noviembre</option>
+              <option value="11">Diciembre</option>
+            </select>
+
+            <select id="status-filter" class="filter-select" aria-label="Filtrar por estado">
+              <option value="all">Todos los estados</option>
+              <option value="uploaded">Con foto</option>
+              <option value="empty">Vacíos</option>
+            </select>
+          </div>
+
+          <input
+            id="day-search"
+            class="search-input"
+            type="search"
+            placeholder="Buscar día o fecha (ej. 14 feb)..."
+            aria-label="Buscar día o fecha"
+          />
+        </div>
+      </div>
+
+      <div id="days-grid" class="days-grid"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="/js/admin.js?v=1"></script>
+</body>
+</html>
