@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG } from './config.js?v=15';
+import { GALLERY_CONFIG } from './config.js?v=16';
 
 /**
  * Acabados de la sala: pared, suelo y techo, dibujados por píxel en shader
@@ -189,12 +189,15 @@ export function createWallMaterial(finish) {
     uCoveGlow: { value: arch.coveWallGlow },
     uTravertine: { value: w.type === 'travertine' ? 1 : 0 },
     uPanelH: { value: w.panelHeight || 3.4 },
-    uPanels: { value: GALLERY_CONFIG.totalDays * (w.panelsPerPainting || 1) }
+    uPanels: { value: GALLERY_CONFIG.totalDays * (w.panelsPerPainting || 1) },
+    uOverview: { value: 0 },
+    uOverviewColor: color('#86827a')
   };
   return makeMaterial(uniforms, {
     head: /* glsl */ `
       uniform vec3 uBase, uTop, uSkirting, uCoveColor;
-      uniform float uMottle, uFloorY, uCeilingY, uCoveGlow, uTravertine, uPanelH, uPanels;
+      uniform float uMottle, uFloorY, uCeilingY, uCoveGlow, uTravertine, uPanelH, uPanels, uOverview;
+      uniform vec3 uOverviewColor;
     `,
     main: /* glsl */ `
       vec3 p = vWorld;
@@ -238,6 +241,9 @@ export function createWallMaterial(finish) {
       float coveDist = max(uCeilingY - p.y, 0.0);
       col += uCoveColor * uCoveGlow * exp(-coveDist * 0.9) * 0.9;
       col += uCoveColor * uCoveGlow * exp(-coveDist * 0.22) * 0.12;
+
+      // Vista cenital: vuelve al gris claro clásico
+      col = mix(col, uOverviewColor, uOverview);
     `
   }, {
     side: THREE.BackSide,
@@ -262,13 +268,31 @@ export function createFloorMaterial(finish) {
     uWallRadius: { value: GALLERY_CONFIG.ringRadius + GALLERY_CONFIG.wallOffset },
     uCount: { value: GALLERY_CONFIG.totalDays },
     uLight: color(GALLERY_CONFIG.spotlights.color),
-    uCenterGlow: color('#fff3dc')
+    uCenterGlow: color('#fff3dc'),
+    uOverview: { value: 0 },
+    uFloorRadius: { value: GALLERY_CONFIG.ringRadius + 0.5 },
+    uOv0: color('#d8d4ca'),
+    uOv1: color('#bdb9b0'),
+    uOv2: color('#a8a49c'),
+    uOv3: color('#9a968e'),
+    uOv4: color('#b6b2aa'),
+    uOv5: color('#8d8981')
   };
   return makeMaterial(uniforms, {
     head: /* glsl */ `
       uniform int uType;
       uniform vec3 uBase, uA, uB, uLight, uCenterGlow;
-      uniform float uSlab, uPlankW, uPlankN, uGloss, uWallRadius, uCount;
+      uniform float uSlab, uPlankW, uPlankN, uGloss, uWallRadius, uCount, uOverview, uFloorRadius;
+      uniform vec3 uOv0, uOv1, uOv2, uOv3, uOv4, uOv5;
+
+      // Suelo clásico de la vista cenital: microcemento claro con degradado radial
+      vec3 overviewFloor(float t) {
+        if (t < 0.14) return mix(uOv0, uOv1, t / 0.14);
+        if (t < 0.65) return mix(uOv1, uOv2, (t - 0.14) / 0.51);
+        if (t < 0.92) return mix(uOv2, uOv3, (t - 0.65) / 0.27);
+        if (t < 0.985) return mix(uOv3, uOv4, (t - 0.92) / 0.065);
+        return mix(uOv4, uOv5, clamp((t - 0.985) / 0.015, 0.0, 1.0));
+      }
 
       // Lascas sueltas: como mucho una por celda, de forma y tamaño aleatorios
       float chips(vec2 q, float scale, float density, float seed) {
@@ -377,6 +401,9 @@ export function createFloorMaterial(finish) {
 
       // Resplandor de la claraboya central reflejado en el suelo
       col += uCenterGlow * uGloss * exp(-r * r / 260.0) * (0.25 + 0.75 * fresnel) * 0.22;
+
+      // Al alejarse hacia la vista cenital, el suelo se funde con el aspecto clásico
+      if (uOverview > 0.0) col = mix(col, overviewFloor(r / uFloorRadius), uOverview);
     `
   });
 }
