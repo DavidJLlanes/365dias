@@ -1,7 +1,7 @@
-import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=12';
+import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=13';
 
 /**
- * Controlador del anillo punteado del loader y de los elementos HUD de 365dias.es
+ * Controlador del anillo punteado del loader y de los elementos HUD de 365Fotos.es
  */
 export class GalleryUI {
   constructor(audioEngine, callbacks = {}) {

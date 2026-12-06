@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=12';
+import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=13';
 
 /**
  * Generador determinista de números pseudoaleatorios por día,
@@ -93,7 +93,7 @@ export function createPlaceholderPaintingTexture(dayIndex) {
   ctx.fillStyle = 'rgba(20, 20, 20, 0.48)';
   ctx.font = '400 11px "Helvetica Neue", Helvetica, Arial, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('365dias.es', 32, 42);
+  ctx.fillText('365Fotos.es', 32, 42);
 
   ctx.textAlign = 'right';
   ctx.fillText(`${dayIndex} / ${GALLERY_CONFIG.totalDays}`, width - 32, 42);

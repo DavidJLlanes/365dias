@@ -1,5 +1,5 @@
 /**
- * Motor de audio de 365dias.es
+ * Motor de audio de 365Fotos.es
  * Reproduce MP3 reales si audio/manifest.json tiene useExternalFiles: true,
  * o sintetiza un ambiente minimalista mediante Web Audio API como respaldo.
  */
