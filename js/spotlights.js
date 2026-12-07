@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG } from './config.js?v=20';
+import { GALLERY_CONFIG } from './config.js?v=23';
 
 /**
  * Iluminación de museo: carril de techo, 365 proyectores de diseño y la luz que
