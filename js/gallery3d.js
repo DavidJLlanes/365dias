@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=27';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=27';
-import { createGallerySpotlights } from './spotlights.js?v=27';
-import { createGalleryCeiling } from './ceiling.js?v=27';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=27';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=28';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=28';
+import { createGallerySpotlights } from './spotlights.js?v=28';
+import { createGalleryCeiling } from './ceiling.js?v=28';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=28';
+import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=28';
+import { PostFX, postFxEnabled } from './postfx.js?v=28';
 
 const TWO_PI = Math.PI * 2;
 
@@ -62,6 +64,17 @@ export class Gallery3D {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(this.renderer.domElement);
+
+    // Brillo, desenfoque del fondo en el detalle, viñeta y grano (si falla, se dibuja sin él)
+    this.postfx = null;
+    if (postFxEnabled()) {
+      try {
+        this.postfx = new PostFX(this.renderer, this.scene, this.camera);
+      } catch (err) {
+        console.warn('Postproceso desactivado:', err);
+        this.postfx = null;
+      }
+    }
 
     // Estado de orientación, inercia y movimiento suave en galería
     this.yaw = 0; // 0 mira hacia -Z (Día 1)
@@ -293,14 +306,8 @@ export class Gallery3D {
     const R = GALLERY_CONFIG.ringRadius;
     const w = GALLERY_CONFIG.paintingWidth;
     const h = GALLERY_CONFIG.paintingHeight;
-    const border = GALLERY_CONFIG.frameBorder;
-    const depth = GALLERY_CONFIG.frameDepth;
 
-    const shadowTex = this.textureManager.loadShadowTexture();
-    const frameGeo = new THREE.BoxGeometry(w + border * 2, h + border * 2, depth);
-    const frameMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0b });
     const artGeo = new THREE.PlaneGeometry(w, h);
-    const shadowGeo = new THREE.PlaneGeometry(w * 1.45, 1.3);
 
     for (let i = 0; i < total; i++) {
       const dayIndex = i + 1;
@@ -312,9 +319,7 @@ export class Gallery3D {
       group.position.set(x, GALLERY_CONFIG.paintingCenterY, z);
       group.rotation.y = -theta;
 
-      const frame = new THREE.Mesh(frameGeo, frameMat);
-      frame.position.z = -depth / 2;
-      group.add(frame);
+      group.add(createFrameMesh());
 
       const artMat = new THREE.MeshBasicMaterial({
         color: 0xe6e2d8
@@ -324,21 +329,12 @@ export class Gallery3D {
       artMesh.userData = { dayIndex, theta };
       group.add(artMesh);
 
-      const shadowMat = new THREE.MeshBasicMaterial({
-        map: shadowTex,
-        transparent: true,
-        opacity: 0.85,
-        depthWrite: false
-      });
-      const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
-      shadowMesh.position.set(0, -h / 2 - 0.34, 0.005);
-      shadowMesh.renderOrder = 2;
-      group.add(shadowMesh);
-
       this.scene.add(group);
       this.paintings.push({ dayIndex, theta, group, artMesh, artMat, level: 0, loadingLevel: 0 });
       this.paintingMeshes.push(artMesh);
     }
+
+    this.scene.add(createFrameShadows(this.paintings.map((p) => p.group)));
 
     this.preloadNearDay(1, 12);
     this.scheduleBackgroundPreload();
@@ -481,15 +477,16 @@ export class Gallery3D {
     const R = GALLERY_CONFIG.ringRadius;
     const entryDist = Math.max(10.5, this.getResponsiveWallDistance() * 1.35);
     // Distancia al centro de la sala: se recorre en línea recta hacia el cuadro
-    const startR = R - Math.min(34, entryDist + 15);
+    // Travelling lento: entra desde más atrás y algo más alto, con un leve giro que se endereza
+    const startR = R - Math.min(52, entryDist + 34);
     const endR = R - entryDist;
 
     const state = {
       r: startR,
-      y: 0.95,
-      yaw: -theta,
-      pitch: -0.03,
-      fov: 51.5
+      y: 1.7,
+      yaw: -theta + 0.07,
+      pitch: -0.075,
+      fov: 57
     };
     this.camPos.set(state.r * sinT, state.y, -state.r * cosT);
     this.targetCamPos.copy(this.camPos);
@@ -503,10 +500,11 @@ export class Gallery3D {
     this.activeCamTween = gsap.to(state, {
       r: endR,
       y: 0,
+      yaw: -theta,
       pitch: 0,
       fov: this.baseFov,
-      duration: 2.0,
-      ease: 'power3.out',
+      duration: openDetail ? 3.4 : 4.6,
+      ease: 'power2.out',
       onUpdate: () => {
         this.camPos.set(state.r * sinT, state.y, -state.r * cosT);
         this.targetCamPos.copy(this.camPos);
@@ -606,10 +604,12 @@ export class Gallery3D {
 
   getResponsiveDetailDistance() {
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-    if (aspect >= 1) return GALLERY_CONFIG.detailViewDistance;
     const tanHalfV = Math.tan(THREE.MathUtils.degToRad(this.detailFov * 0.5));
-    const frameWidth = GALLERY_CONFIG.paintingWidth + GALLERY_CONFIG.frameBorder * 2;
-    return Math.min(10.5, Math.max(GALLERY_CONFIG.detailViewDistance, frameWidth / (0.76 * 2 * tanHalfV * aspect)));
+    const frame = getFrameMetrics();
+    // El marco ocupa como mucho el 70 % del alto: deja aire para la fecha, que va debajo y nunca encima de la foto
+    const fitHeight = frame.outerHeight / (0.7 * 2 * tanHalfV);
+    if (aspect >= 1) return Math.max(GALLERY_CONFIG.detailViewDistance, fitHeight);
+    return Math.min(10.5, Math.max(GALLERY_CONFIG.detailViewDistance, fitHeight, frame.outerWidth / (0.76 * 2 * tanHalfV * aspect)));
   }
 
   focusDayOnWall(dayIndex, animate = true, duration = 1.25) {
@@ -923,6 +923,7 @@ export class Gallery3D {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.postfx?.setSize(window.innerWidth, window.innerHeight);
       if (this.bokehUniforms) {
         this.bokehUniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 2);
       }
@@ -1011,6 +1012,12 @@ export class Gallery3D {
       if (this.mode === 'gallery' && !this.isDragging) {
         const hit = this.pickPainting();
         dom.style.cursor = hit ? 'pointer' : 'grab';
+        dom.dataset.hover = hit ? 'photo' : '';
+      } else if (this.mode === 'detail') {
+        // Sobre la foto acercada, el cursor indica que se puede abrir a pantalla completa
+        dom.dataset.hover = this.pickPainting() === this.activeDay ? 'photo' : '';
+      } else {
+        dom.dataset.hover = '';
       }
 
       if (!this.isDragging || this.mode !== 'gallery') return;
@@ -1116,11 +1123,12 @@ export class Gallery3D {
   }
 
   /** Rectángulo en pantalla (px) de la foto de un día, para la transición a pantalla completa. */
-  getPaintingScreenRect(dayIndex) {
+  getPaintingScreenRect(dayIndex, withFrame = false) {
     const painting = this.paintings[dayIndex - 1];
     if (!painting) return null;
-    const w = GALLERY_CONFIG.paintingWidth / 2;
-    const h = GALLERY_CONFIG.paintingHeight / 2;
+    const metrics = withFrame ? getFrameMetrics() : null;
+    const w = (withFrame ? metrics.outerWidth : GALLERY_CONFIG.paintingWidth) / 2;
+    const h = (withFrame ? metrics.outerHeight : GALLERY_CONFIG.paintingHeight) / 2;
     painting.artMesh.updateWorldMatrix(true, false);
     this.camera.updateMatrixWorld();
     let minX = Infinity;
@@ -1165,6 +1173,7 @@ export class Gallery3D {
   updateTopDownHover(clientX, clientY) {
     const day = this.pickTopDownDay();
     this.renderer.domElement.style.cursor = day ? 'pointer' : 'default';
+    this.renderer.domElement.dataset.hover = day ? 'photo' : '';
     if (day !== this.hoveredTopDownDay) {
       this.hoveredTopDownDay = day;
     }
@@ -1389,7 +1398,14 @@ export class Gallery3D {
       this.updateAtmosphereAndCamera(elapsed);
       this.updateHudSync();
 
-      this.renderer.render(this.scene, this.camera);
+      if (this.postfx) {
+        const focusing = this.mode === 'detail' && !this.isTransitioning;
+        const rect = focusing ? this.getPaintingScreenRect(this.activeDay, true) : null;
+        this.postfx.setFocus(rect, 1, dt);
+        this.postfx.render(dt);
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
     };
     gsap.ticker.add(this.onTick);
   }
@@ -1434,6 +1450,7 @@ export class Gallery3D {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    this.postfx?.dispose();
     this.renderer.dispose();
   }
 }

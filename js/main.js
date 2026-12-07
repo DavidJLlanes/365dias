@@ -1,10 +1,11 @@
-import { AudioEngine } from './audio.js?v=27';
-import { Gallery3D } from './gallery3d.js?v=27';
-import { PaintingTextureManager } from './textures.js?v=27';
-import { GalleryUI } from './ui.js?v=27';
-import { CalendarView } from './calendar.js?v=27';
-import { PhotoViewer } from './viewer.js?v=27';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=27';
+import { AudioEngine } from './audio.js?v=28';
+import { Gallery3D } from './gallery3d.js?v=28';
+import { PaintingTextureManager } from './textures.js?v=28';
+import { GalleryUI } from './ui.js?v=28';
+import { CalendarView } from './calendar.js?v=28';
+import { PhotoViewer } from './viewer.js?v=28';
+import { initCustomCursor } from './cursor.js?v=28';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=28';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {
@@ -55,7 +56,20 @@ async function bootstrap() {
   const audio = new AudioEngine();
   const textureManager = new PaintingTextureManager();
 
-  await Promise.all([audio.init(), textureManager.init()]);
+  initCustomCursor();
+
+  // La serif del título 3D se dibuja en un canvas: hay que tenerla cargada antes (máx. 1,5 s)
+  const fontsReady = document.fonts
+    ? Promise.race([
+      Promise.all([
+        document.fonts.load('300 68px "Cormorant Garamond"'),
+        document.fonts.load('italic 300 68px "Cormorant Garamond"')
+      ]),
+      new Promise((resolve) => setTimeout(resolve, 1500))
+    ]).catch(() => {})
+    : Promise.resolve();
+
+  await Promise.all([audio.init(), textureManager.init(), fontsReady]);
 
   let gallery = null;
   let calendar = null;

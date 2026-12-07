@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=27';
+import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=28';
 
 /**
  * Generador determinista de números pseudoaleatorios por día,
@@ -211,7 +211,7 @@ export function createOpeningTitleTexture(text) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '500 68px "Helvetica Neue", Helvetica, Inter, Arial, sans-serif';
+  ctx.font = 'italic 300 76px "Cormorant Garamond", Garamond, "Times New Roman", serif';
 
   ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
   ctx.shadowBlur = 24;

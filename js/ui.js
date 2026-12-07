@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=27';
+import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=28';
 
 /**
  * Controlador del anillo punteado del loader y de los elementos HUD de 365Fotos.es
@@ -183,7 +183,13 @@ export class GalleryUI {
     this.introOverlay.inert = false;
     this.introOverlay.setAttribute('aria-hidden', 'false');
     this.introOverlay.classList.remove('is-hidden');
+    clearTimeout(this.hudTimer);
     document.body.classList.remove('hud-visible');
+    // Repite la aparición lenta de la marca cada vez que se vuelve a la portada
+    this.introOverlay.classList.remove('is-playing');
+    void this.introOverlay.offsetWidth;
+    this.introOverlay.classList.add('is-playing');
+    document.getElementById('cine-veil')?.classList.add('is-lifted');
     this.startStarfieldAnimation();
   }
 
@@ -195,13 +201,17 @@ export class GalleryUI {
     this.introOverlay.inert = true;
     this.introOverlay.setAttribute('aria-hidden', 'true');
     this.introOverlay.classList.add('is-hidden');
-    document.body.classList.add('hud-visible');
+    // El HUD aparece cuando la cámara ya ha entrado en la sala
+    clearTimeout(this.hudTimer);
+    this.hudTimer = setTimeout(() => {
+      document.body.classList.add('hud-visible');
+    }, 1500);
 
     setTimeout(() => {
       if (this.introOverlay.classList.contains('is-hidden')) {
         cancelAnimationFrame(this.loaderRaf);
       }
-    }, 1150);
+    }, 2700);
 
     this.callbacks.onEnterGallery?.();
   }

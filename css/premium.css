@@ -1,0 +1,361 @@
+/* ==========================================================================
+   365Fotos.es — Acabado premium
+   Tipografía serif, entrada cinematográfica y cursor propio (punto y aro).
+   ========================================================================== */
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("/fonts/cormorant-garamond-latin-300-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/cormorant-garamond-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: italic;
+  font-weight: 300;
+  font-display: swap;
+  src: url("/fonts/cormorant-garamond-latin-300-italic.woff2") format("woff2");
+}
+
+:root {
+  --serif: "Cormorant Garamond", "Cormorant", Garamond, "Times New Roman", serif;
+  --sans: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --ease-cine: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html,
+body {
+  font-family: var(--sans);
+  font-feature-settings: "ss01", "cv11";
+}
+
+/* ---------- Logo (serif) ---------- */
+
+#site-logo {
+  width: auto;
+  height: auto;
+  color: #ffffff;
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.4));
+}
+
+.logo-word {
+  display: block;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 27px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.logo-sup {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 300;
+  font-size: 15px;
+  margin-left: 2px;
+  vertical-align: 0.62em;
+  opacity: 0.8;
+}
+
+/* ---------- Portada ---------- */
+
+.landing-brand {
+  font-family: var(--serif);
+  font-weight: 300;
+  font-size: clamp(40px, 6.4vw, 76px);
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.landing-sup {
+  font-style: italic;
+  font-size: 0.38em;
+  vertical-align: 1.3em;
+  margin-left: 0.1em;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.intro-content {
+  gap: 34px;
+}
+
+.intro-btn-label {
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.42em;
+  padding-left: 0.42em;
+}
+
+.intro-btn-line {
+  width: 40px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.intro-enter-btn:hover .intro-btn-line {
+  width: 72px;
+}
+
+/* Aparición lenta de la marca y del botón cada vez que se muestra la portada */
+#intro-overlay .landing-brand,
+#intro-overlay .intro-enter-btn,
+#intro-overlay .intro-years {
+  opacity: 0;
+}
+
+#intro-overlay.is-playing .landing-brand {
+  animation: cine-brand-in 2.8s var(--ease-cine) 0.35s both;
+}
+
+#intro-overlay.is-playing .intro-enter-btn {
+  animation: cine-fade-up 1.6s var(--ease-cine) 1.9s both;
+}
+
+#intro-overlay.is-playing .intro-years {
+  animation: cine-fade-up 1.6s var(--ease-cine) 2.3s both;
+}
+
+@keyframes cine-brand-in {
+  from {
+    opacity: 0;
+    letter-spacing: 0.32em;
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.06em;
+    filter: blur(0);
+  }
+}
+
+@keyframes cine-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Al entrar: primero se apaga el texto, luego la portada se disuelve sobre la sala en movimiento */
+#intro-overlay.is-hidden {
+  transform: scale(1.02);
+  transition:
+    opacity 2.1s var(--ease-cine) 0.45s,
+    transform 2.6s var(--ease-cine) 0.2s,
+    visibility 0s linear 2.6s;
+}
+
+#intro-overlay.is-hidden .intro-content {
+  opacity: 0;
+  transform: translateY(-6px);
+  filter: blur(4px);
+  transition: opacity 0.7s ease, transform 0.9s var(--ease-cine), filter 0.7s ease;
+}
+
+.intro-content {
+  transition: opacity 0.6s ease, transform 0.6s ease, filter 0.6s ease;
+}
+
+/* Velo negro inicial: la página nace a oscuras y se abre despacio */
+#cine-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  background: #000;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 1.8s ease 0.1s;
+}
+
+#cine-veil.is-lifted {
+  opacity: 0;
+}
+
+/* ---------- Detalle de foto ---------- */
+
+/* La fecha va bajo el marco, nunca sobre la foto */
+.dp-label {
+  top: 89.5%;
+}
+
+.dp-close-btn:not(.topdown-close-btn):not(.pv-close) {
+  top: 95.5%;
+}
+
+@media (max-width: 640px) {
+  .dp-label {
+    top: 82%;
+  }
+
+  .dp-close-btn:not(.topdown-close-btn):not(.pv-close) {
+    top: 90%;
+  }
+}
+
+.dp-label-inner {
+  align-items: center;
+  gap: 14px;
+}
+
+.dp-label-day {
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.dp-label-sep {
+  display: inline-block;
+  width: 18px;
+  height: 1px;
+  font-size: 0;
+  background: rgba(255, 255, 255, 0.55);
+  opacity: 1;
+}
+
+.dp-label-date {
+  font-family: var(--serif);
+  font-size: 30px;
+  font-weight: 300;
+  letter-spacing: 0.03em;
+}
+
+@media (max-width: 640px) {
+  .logo-word {
+    font-size: 23px;
+  }
+
+  .dp-label-date {
+    font-size: 25px;
+  }
+}
+
+/* ---------- Calendario ---------- */
+
+.cal-y-title,
+.cal-m-title {
+  font-family: var(--serif);
+  font-weight: 300;
+  font-size: 38px;
+  letter-spacing: 0.03em;
+}
+
+.cal-m-year {
+  font-family: var(--sans);
+}
+
+@media (max-width: 640px) {
+  .cal-y-title,
+  .cal-m-title {
+    font-size: 30px;
+  }
+}
+
+/* ---------- Cursor propio: punto y aro ---------- */
+
+#cursor {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  display: none;
+}
+
+html.has-cursor #cursor {
+  display: block;
+}
+
+html.has-cursor,
+html.has-cursor * {
+  cursor: none !important;
+}
+
+html.has-cursor .dp-cursor {
+  display: none;
+}
+
+.cursor-dot,
+.cursor-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.cursor-dot i,
+.cursor-ring i {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+}
+
+.cursor-dot i {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  background: #ffffff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.3), 0 0 8px rgba(0, 0, 0, 0.18);
+  transition: transform 0.4s var(--ease-cine), opacity 0.3s ease;
+}
+
+.cursor-ring i {
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.18), inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  transform: scale(0.25);
+  transition: transform 0.55s var(--ease-cine), opacity 0.35s ease;
+}
+
+#cursor[data-state="photo"] .cursor-ring i {
+  opacity: 1;
+  transform: scale(1);
+}
+
+#cursor[data-state="photo"] .cursor-dot i {
+  transform: scale(0.6);
+}
+
+#cursor[data-state="link"] .cursor-dot i {
+  transform: scale(1.9);
+}
+
+#cursor.is-pressed .cursor-ring i {
+  transform: scale(0.82);
+}
+
+#cursor.is-pressed .cursor-dot i {
+  transform: scale(0.7);
+}
+
+#cursor.is-out .cursor-dot i,
+#cursor.is-out .cursor-ring i {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #intro-overlay.is-playing .landing-brand,
+  #intro-overlay.is-playing .intro-enter-btn,
+  #intro-overlay.is-playing .intro-years {
+    animation-duration: 0.01ms;
+    animation-delay: 0s;
+  }
+}

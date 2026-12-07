@@ -153,45 +153,54 @@ export class AudioEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    if (type === 'hover') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(660, now);
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.035, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start(now);
-      osc.stop(now + 0.16);
-    } else if (type === 'attention') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(440, now);
-      osc.frequency.exponentialRampToValueAtTime(587.33, now + 0.25);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.06, now + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start(now);
-      osc.stop(now + 0.5);
-    } else {
-      // click suave
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(523.25, now);
-      osc.frequency.exponentialRampToValueAtTime(392.0, now + 0.11);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.065, now + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start(now);
-      osc.stop(now + 0.2);
+    if (type === 'attention') {
+      this.playTick(0.05, 1650, 0.9);
+      return;
     }
+    // Clic discreto: un golpe seco y corto, como el de un interruptor de buena calidad
+    this.playTick(type === 'hover' ? 0.016 : 0.042, type === 'hover' ? 3200 : 2400, 1);
+  }
+
+  /** Ruido filtrado de unos 30 ms con un tono muy breve debajo. */
+  playTick(level, freq, pitch) {
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    if (!this.tickBuffer) {
+      const len = Math.floor(ctx.sampleRate * 0.05);
+      this.tickBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = this.tickBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.006));
+      }
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.tickBuffer;
+    noise.playbackRate.value = pitch;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = freq;
+    band.Q.value = 1.4;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.value = level * 3;
+    noise.connect(band);
+    band.connect(noiseGain);
+    noiseGain.connect(this.masterGain);
+    noise.start(now);
+
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * 0.5 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.32 * pitch, now + 0.03);
+    oscGain.gain.setValueAtTime(0.0001, now);
+    oscGain.gain.linearRampToValueAtTime(level * 0.5, now + 0.002);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    osc.connect(oscGain);
+    oscGain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.06);
   }
 
   toggleMute() {
