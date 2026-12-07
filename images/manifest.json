@@ -1,14 +1,9 @@
 {
-  "year": 2027,
-  "totalDays": 365,
   "mode": "placeholder",
   "extension": "webp",
   "availableDays": [],
   "filesByDay": {},
   "timestampsByDay": {},
-  "thumbsByDay": {},
-  "ogByDay": {},
-  "captionsByDay": {},
   "customShadow": false,
-  "updatedAt": "2026-12-07T16:53:32.844Z"
+  "updatedAt": "2026-12-06T12:53:24.614Z"
 }
