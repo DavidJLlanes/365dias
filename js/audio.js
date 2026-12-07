@@ -3,7 +3,7 @@
  * Reproduce MP3 reales si audio/manifest.json tiene useExternalFiles: true,
  * o sintetiza un ambiente minimalista mediante Web Audio API como respaldo.
  */
-// Las rutas del manifest son relativas a la raíz del sitio (la página puede estar en /2026/123)
+// Las rutas del manifest son relativas a la raíz del sitio (la página puede estar en /2027/123)
 function absolutePath(p) {
   return /^(\/|https?:)/.test(p) ? p : `/${p}`;
 }

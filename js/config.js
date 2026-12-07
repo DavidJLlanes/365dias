@@ -6,7 +6,7 @@ export const SITE_TITLE = '365Fotos.es';
 export const GALLERY_CONFIG = {
   siteName: '365Fotos.es',
   totalDays: 365,
-  year: 2026,
+  year: 2027,
 
   // Geometría del anillo circular 3D
   ringRadius: 162.65,
@@ -85,7 +85,7 @@ export const GALLERY_CONFIG = {
 };
 
 /** Primer año de la galería: sus fotos están en /images; los siguientes, en /images/AAAA. */
-export const BASE_YEAR = 2026;
+export const BASE_YEAR = 2027;
 
 export function daysInYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365;
