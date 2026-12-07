@@ -32,8 +32,9 @@
   pointer-events: auto;
 }
 
-/* En la vista de detalle de una foto se retira para dejar sitio al botón de cerrar */
-#detail-ui.is-active ~ #view-switch {
+/* Solo se ve dentro de la sala: se retira en el detalle de una foto y en la vista cenital */
+#detail-ui.is-active ~ #view-switch,
+#topdown-ui.is-active ~ #view-switch {
   opacity: 0;
   transform: translate(-50%, 8px);
   pointer-events: none;
