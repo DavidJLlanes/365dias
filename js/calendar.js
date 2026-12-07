@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG } from './config.js?v=20';
+import { GALLERY_CONFIG } from './config.js?v=23';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
