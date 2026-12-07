@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=25';
+import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=26';
 
 /**
  * Controlador del anillo punteado del loader y de los elementos HUD de 365Fotos.es
