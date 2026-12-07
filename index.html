@@ -17,8 +17,9 @@
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/css/styles.css?v=23" />
-  <link rel="stylesheet" href="/css/calendar.css?v=23" />
+  <link rel="stylesheet" href="/css/styles.css?v=24" />
+  <link rel="stylesheet" href="/css/calendar.css?v=24" />
+  <link rel="stylesheet" href="/css/viewer.css?v=24" />
 
   <script type="importmap">
     {
@@ -257,6 +258,16 @@
     </div>
   </section>
 
-  <script type="module" src="/js/main.js?v=23"></script>
+  <!-- Foto a pantalla completa (segundo clic sobre la foto acercada) -->
+  <div id="photo-viewer" role="dialog" aria-modal="true" aria-label="Foto a pantalla completa" aria-hidden="true" hidden inert>
+    <div class="pv-bg"></div>
+    <img class="pv-img" alt="" decoding="async" draggable="false" />
+    <button class="dp-close-btn pv-close" type="button" aria-label="Cerrar pantalla completa">
+      <span class="close-line l1"></span>
+      <span class="close-line l2"></span>
+    </button>
+  </div>
+
+  <script type="module" src="/js/main.js?v=24"></script>
 </body>
 </html>

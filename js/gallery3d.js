@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=23';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=23';
-import { createGallerySpotlights } from './spotlights.js?v=23';
-import { createGalleryCeiling } from './ceiling.js?v=23';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=23';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=24';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=24';
+import { createGallerySpotlights } from './spotlights.js?v=24';
+import { createGalleryCeiling } from './ceiling.js?v=24';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=24';
 
 const TWO_PI = Math.PI * 2;
 
@@ -1001,8 +1001,7 @@ export class Gallery3D {
     };
 
     this.onPointerMove = (e) => {
-      this.pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
-      this.pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      this.setPointerFromClient(e.clientX, e.clientY);
 
       if (this.mode === 'topdown') {
         this.updateTopDownHover(e.clientX, e.clientY);
@@ -1049,12 +1048,20 @@ export class Gallery3D {
       if (!this.isDragging) return;
       this.isDragging = false;
 
-      // Vista de detalle táctil: deslizar a los lados cambia de foto
-      if (this.mode === 'detail' && this.isTouch && e) {
+      if (this.mode === 'detail' && e) {
         const dx = e.clientX - this.pointerDownPos.x;
         const dy = e.clientY - this.pointerDownPos.y;
-        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        // Vista de detalle táctil: deslizar a los lados cambia de foto
+        if (this.isTouch && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) {
           this.stepDetail(dx < 0 ? 1 : -1);
+          return;
+        }
+        // Segundo clic (o toque) sobre la foto ya acercada: pantalla completa
+        if (Math.hypot(dx, dy) < 10 && !this.isTransitioning) {
+          this.setPointerFromClient(e.clientX, e.clientY);
+          if (this.pickPainting() === this.activeDay) {
+            this.callbacks.onPaintingFullscreen?.(this.activeDay);
+          }
         }
         return;
       }
@@ -1101,6 +1108,39 @@ export class Gallery3D {
     this.targetCamPos.x = wallR * Math.sin(nextTheta);
     this.targetCamPos.z = -wallR * Math.cos(nextTheta);
     this.targetYaw = -nextTheta;
+  }
+
+  setPointerFromClient(clientX, clientY) {
+    this.pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+    this.pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+  }
+
+  /** Rectángulo en pantalla (px) de la foto de un día, para la transición a pantalla completa. */
+  getPaintingScreenRect(dayIndex) {
+    const painting = this.paintings[dayIndex - 1];
+    if (!painting) return null;
+    const w = GALLERY_CONFIG.paintingWidth / 2;
+    const h = GALLERY_CONFIG.paintingHeight / 2;
+    painting.artMesh.updateWorldMatrix(true, false);
+    this.camera.updateMatrixWorld();
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const v = new THREE.Vector3();
+    for (const [x, y] of [[-w, -h], [w, -h], [w, h], [-w, h]]) {
+      v.set(x, y, 0);
+      painting.artMesh.localToWorld(v);
+      v.project(this.camera);
+      if (v.z > 1) return null;
+      const px = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const py = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      minX = Math.min(minX, px);
+      maxX = Math.max(maxX, px);
+      minY = Math.min(minY, py);
+      maxY = Math.max(maxY, py);
+    }
+    return { left: minX, top: minY, width: maxX - minX, height: maxY - minY };
   }
 
   pickPainting() {

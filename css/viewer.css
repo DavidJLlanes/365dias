@@ -1,0 +1,52 @@
+/* ==========================================================================
+   Foto a pantalla completa
+   Solo se animan transform y opacity (Web Animations API) para ir a 60fps.
+   ========================================================================== */
+
+#photo-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 9100;
+  overflow: hidden;
+  contain: strict;
+}
+
+#photo-viewer[hidden] {
+  display: none;
+}
+
+#photo-viewer .pv-bg {
+  position: absolute;
+  inset: 0;
+  background: #000000;
+  opacity: 0;
+  will-change: opacity;
+}
+
+#photo-viewer .pv-img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  object-fit: contain;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* La misma X que la vista de detalle, en el mismo sitio */
+#photo-viewer .pv-close {
+  pointer-events: auto;
+  transition: none;
+  z-index: 2;
+}
+
+#photo-viewer .pv-close:focus-visible {
+  outline: none;
+}
+
+#photo-viewer .pv-close:focus-visible .close-line {
+  background: #ffffff;
+}
