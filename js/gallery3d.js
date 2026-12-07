@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=19';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=19';
-import { createGallerySpotlights } from './spotlights.js?v=19';
-import { createGalleryCeiling } from './ceiling.js?v=19';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=19';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=20';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=20';
+import { createGallerySpotlights } from './spotlights.js?v=20';
+import { createGalleryCeiling } from './ceiling.js?v=20';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=20';
 
 const TWO_PI = Math.PI * 2;
 
@@ -34,6 +34,7 @@ export class Gallery3D {
     this.isFlightControlled = false;
     this.topDownVoidMix = 0;
     this.topDownDaySelected = false;
+    this.renderPaused = false;
     this.preTopDownState = null;
     this.activeCamTween = null;
 
@@ -935,7 +936,7 @@ export class Gallery3D {
     window.addEventListener('resize', this.onResize);
 
     this.onKeyDown = (e) => {
-      if (this.mode === 'intro') return;
+      if (this.mode === 'intro' || this.renderPaused) return;
       const code = e.code;
 
       if (code === 'Escape') {
@@ -1340,6 +1341,8 @@ export class Gallery3D {
     gsap.ticker.lagSmoothing(500, 33);
     this.onTick = () => {
       const dt = Math.min(this.clock.getDelta(), 0.05);
+      // Con la vista de mes/año encima no se dibuja la sala (deja la GPU libre para sus animaciones)
+      if (this.renderPaused && !this.isTransitioning) return;
       const elapsed = this.clock.elapsedTime;
 
       this.updateMovement(dt);
@@ -1349,6 +1352,35 @@ export class Gallery3D {
       this.renderer.render(this.scene, this.camera);
     };
     gsap.ticker.add(this.onTick);
+  }
+
+  /** Pausa el dibujo y el teclado de la sala mientras la tapa la vista de mes/año. */
+  setPaused(paused) {
+    this.renderPaused = Boolean(paused);
+    if (this.renderPaused) {
+      this.keys.clear();
+      this.isDragging = false;
+      this.velYaw = 0;
+      this.velPitch = 0;
+    } else {
+      this.clock.getDelta();
+    }
+  }
+
+  /**
+   * Coloca la cámara al instante frente al cuadro del día (oculta tras la vista de mes/año)
+   * y se acerca a la vista de detalle mientras esa vista se desvanece.
+   */
+  showDayFromCalendar(dayIndex) {
+    if (this.mode === 'intro') return;
+    if (this.isFlightControlled && this.activeCamTween) {
+      this.activeCamTween.progress(1);
+    }
+    this.mode = 'gallery';
+    this.topDownDaySelected = false;
+    this.focusDayOnWall(dayIndex, false);
+    this.reportDayChange(this.activeDay);
+    this.openDetail(this.activeDay, false);
   }
 
   destroy() {

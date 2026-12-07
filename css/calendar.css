@@ -1,0 +1,546 @@
+/* ==========================================================================
+   Selector de vista (Sala · Mes · Año) y vistas de año y de mes
+   Solo se animan transform y opacity para mantener 60fps.
+   ========================================================================== */
+
+:root {
+  --cal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --cal-accent: #ff0033;
+  --cal-line: rgba(255, 255, 255, 0.1);
+}
+
+/* ---------- Selector en la base ---------- */
+
+#view-switch {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 410;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity, transform;
+  transition: opacity 0.8s var(--cal-ease) 0.35s, transform 0.8s var(--cal-ease) 0.35s;
+}
+
+#view-switch.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+/* En la vista de detalle de una foto se retira para dejar sitio al botón de cerrar */
+#detail-ui.is-active ~ #view-switch {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  pointer-events: none;
+  transition-delay: 0s;
+}
+
+#view-switch button {
+  background: none;
+  border: 0;
+  padding: 10px 12px 12px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ffffff;
+  opacity: 0.5;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+  transition: opacity 0.45s var(--cal-ease);
+  -webkit-tap-highlight-color: transparent;
+}
+
+#view-switch button span {
+  display: inline-block;
+  /* compensa el espaciado final para que la línea quede centrada bajo el texto */
+  margin-right: -0.22em;
+}
+
+#view-switch button:hover,
+#view-switch button:focus-visible {
+  opacity: 0.85;
+  outline: none;
+}
+
+#view-switch button.is-active {
+  opacity: 1;
+}
+
+#view-switch .vs-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 6px;
+  width: 1px;
+  height: 1px;
+  background: #ffffff;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  will-change: transform;
+  transition: transform 0.6s var(--cal-ease);
+}
+
+/* ---------- Capa del calendario ---------- */
+
+#calendar {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: none;
+  background: #000000;
+  color: #ffffff;
+  overflow: hidden;
+  contain: strict;
+}
+
+#calendar.is-open {
+  display: block;
+}
+
+/* Velos negros arriba y abajo: lo que se desplaza no choca con el logo ni con el selector */
+#calendar::before,
+#calendar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+#calendar::before {
+  top: 0;
+  height: 72px;
+  background: linear-gradient(#000 40%, rgba(0, 0, 0, 0));
+}
+
+#calendar::after {
+  bottom: 0;
+  height: 96px;
+  background: linear-gradient(rgba(0, 0, 0, 0), #000 62%);
+}
+
+body.cal-open #day-counter,
+body.cal-open #minimap,
+body.cal-open #controls-guide {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+body.cal-open #audio-toggle {
+  z-index: 420;
+}
+
+.cal-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 84px 32px 84px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  visibility: hidden;
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+.cal-pane::-webkit-scrollbar {
+  display: none;
+}
+
+.cal-pane.is-active {
+  visibility: visible;
+  opacity: 1;
+}
+
+.cal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: clamp(28px, 5vh, 52px);
+  flex-shrink: 0;
+}
+
+.cal-pane h2 {
+  margin: 0;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Vista de año ---------- */
+
+.cal-y-title {
+  font-size: 28px;
+}
+
+.cal-y-count {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  opacity: 0.42;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-y-months {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(28px, 4.5vh, 52px) clamp(28px, 4vw, 64px);
+  width: min(1040px, 100%, calc((100svh - 300px) * 1.62));
+  margin: auto 0;
+}
+
+.cal-y-month {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 0.45s var(--cal-ease);
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+  .cal-y-months:hover .cal-y-month:not(:hover) {
+    opacity: 0.32;
+  }
+}
+
+.cal-y-month:focus-visible {
+  outline: none;
+}
+
+.cal-y-months:focus-within .cal-y-month:not(:focus-visible) {
+  opacity: 0.32;
+}
+
+.cal-y-name {
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.cal-y-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.cal-y-grid i {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 1px;
+  background-size: cover;
+  background-position: center;
+}
+
+/* Día sin foto: un punto muy tenue */
+.cal-y-day::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 2px;
+  height: 2px;
+  margin: -1px 0 0 -1px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.cal-y-day.is-future::after {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Día con foto: la miniatura (o un punto blanco si aún no tiene) */
+.cal-y-day.has-photo::after {
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  background: #ffffff;
+}
+
+.cal-y-day.has-photo[style]::after {
+  display: none;
+}
+
+.cal-y-day.is-current {
+  box-shadow: 0 0 0 1px var(--cal-accent);
+}
+
+.cal-y-day.is-current::after {
+  background: var(--cal-accent);
+}
+
+/* ---------- Vista de mes ---------- */
+
+.cal-m-head {
+  align-items: center;
+  gap: clamp(18px, 4vw, 44px);
+}
+
+.cal-m-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 28px;
+  min-width: 9.5em;
+  justify-content: center;
+}
+
+.cal-m-name {
+  display: inline-block;
+}
+
+.cal-m-year {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  opacity: 0.42;
+  cursor: pointer;
+  transition: opacity 0.4s var(--cal-ease);
+}
+
+.cal-m-year:hover {
+  opacity: 0.9;
+}
+
+.cal-m-arrow {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  opacity: 0.5;
+  transition: opacity 0.4s var(--cal-ease), transform 0.5s var(--cal-ease);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cal-m-arrow span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border-left: 1px solid #ffffff;
+  border-bottom: 1px solid #ffffff;
+  transform: translate(-30%, -50%) rotate(45deg);
+}
+
+.cal-m-next span {
+  transform: translate(-70%, -50%) rotate(-135deg);
+}
+
+.cal-m-arrow:hover {
+  opacity: 1;
+}
+
+.cal-m-prev:hover {
+  transform: translateX(-3px);
+}
+
+.cal-m-next:hover {
+  transform: translateX(3px);
+}
+
+.cal-m-gridwrap {
+  position: relative;
+  display: grid;
+  width: min(820px, 100%, calc((100svh - 340px) / 6 / 1.43 * 7 + 60px));
+  margin: auto 0;
+}
+
+/* Las rejillas entrante y saliente se superponen al cambiar de mes */
+.cal-m-grid {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+  align-content: start;
+  will-change: opacity, transform;
+}
+
+.cal-m-grid.is-leaving {
+  pointer-events: none;
+}
+
+.cal-m-wd {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-align: center;
+  opacity: 0.36;
+  padding-bottom: 4px;
+}
+
+.cal-m-tile {
+  position: relative;
+  aspect-ratio: 100 / 143;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px var(--cal-line);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  transform: translateZ(0);
+  transition: transform 0.55s var(--cal-ease), opacity 0.45s var(--cal-ease);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cal-m-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.04);
+  transition: opacity 0.7s var(--cal-ease), transform 0.9s var(--cal-ease);
+}
+
+.cal-m-tile img.is-loaded {
+  opacity: 1;
+  transform: none;
+}
+
+.cal-m-num {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  opacity: 0.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-m-tile.is-future .cal-m-num {
+  opacity: 0.22;
+}
+
+.cal-m-tile.has-photo {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+}
+
+.cal-m-tile.has-photo .cal-m-num {
+  left: 7px;
+  top: auto;
+  bottom: 6px;
+  transform: none;
+  font-size: 10px;
+  opacity: 0.9;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.cal-m-tile.is-current::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--cal-accent);
+}
+
+@media (hover: hover) {
+  .cal-m-grid:hover .cal-m-tile:not(:hover) {
+    opacity: 0.55;
+  }
+
+  .cal-m-tile:hover {
+    transform: translateY(-3px) translateZ(0);
+  }
+}
+
+.cal-m-tile:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 3px;
+}
+
+/* ---------- Pantallas pequeñas ---------- */
+
+@media (max-width: 900px) {
+  .cal-y-months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(640px, 100%);
+  }
+}
+
+@media (max-width: 640px) {
+  #view-switch {
+    bottom: 54px;
+  }
+
+  #view-switch button {
+    padding: 10px 10px 12px;
+  }
+
+  .cal-pane {
+    padding: 72px 18px 124px;
+  }
+
+  #calendar::after {
+    height: 132px;
+  }
+
+  .cal-y-months {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px 26px;
+    margin: 0;
+  }
+
+  .cal-y-title,
+  .cal-m-title {
+    font-size: 22px;
+  }
+
+  .cal-m-title {
+    min-width: 7.5em;
+  }
+
+  .cal-m-gridwrap {
+    width: 100%;
+    margin: 0;
+  }
+
+  .cal-m-grid {
+    gap: 5px;
+  }
+
+  .cal-m-tile.has-photo .cal-m-num {
+    left: 4px;
+    bottom: 3px;
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #view-switch,
+  #view-switch .vs-indicator,
+  .cal-m-tile,
+  .cal-m-tile img {
+    transition-duration: 0.01ms !important;
+  }
+}
