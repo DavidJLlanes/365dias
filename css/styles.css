@@ -1065,8 +1065,7 @@ body.hud-visible #audio-toggle {
   display: none;
 }
 
-.intro-years a,
-.intro-archive {
+.intro-years a {
   font-size: 11px;
   font-weight: 400;
   letter-spacing: 0.22em;
@@ -1076,24 +1075,13 @@ body.hud-visible #audio-toggle {
 }
 
 .intro-years a:hover,
-.intro-years a[aria-current="page"],
-.intro-archive:hover {
+.intro-years a[aria-current="page"] {
   color: #ffffff;
 }
 
 .intro-years a[aria-current="page"] {
   border-bottom: 1px solid rgba(255, 255, 255, 0.6);
   padding-bottom: 4px;
-}
-
-.intro-archive {
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  bottom: 32px;
-  transform: translateX(-50%);
-  text-transform: uppercase;
-  padding-left: 0.22em;
 }
 
 .dp-caption {
