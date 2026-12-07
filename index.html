@@ -17,14 +17,17 @@
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/css/styles.css?v=27" />
-  <link rel="stylesheet" href="/css/calendar.css?v=27" />
-  <link rel="stylesheet" href="/css/viewer.css?v=27" />
+  <link rel="preload" href="/fonts/cormorant-garamond-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/css/styles.css?v=28" />
+  <link rel="stylesheet" href="/css/calendar.css?v=28" />
+  <link rel="stylesheet" href="/css/viewer.css?v=28" />
+  <link rel="stylesheet" href="/css/premium.css?v=28" />
 
   <script type="importmap">
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/",
         "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/+esm"
       }
     }
@@ -64,9 +67,7 @@
 
   <!-- Logo persistente en la esquina superior izquierda dentro de la galería -->
   <button id="site-logo" type="button" aria-label="Volver a la portada de 365Fotos.es">
-    <svg viewBox="0 0 200 48" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-      <text x="0" y="38" fill="#ffffff" font-family="'Helvetica Neue', Helvetica, Inter, Arial, sans-serif" font-size="37" font-weight="700" letter-spacing="-0.8">365Fotos<tspan dx="5" dy="-18" font-size="14" font-weight="500" letter-spacing="0.2">.es</tspan></text>
-    </svg>
+    <span class="logo-word">365Fotos<span class="logo-sup">.es</span></span>
   </button>
 
   <!-- Portada principal con cielo estrellado y enlace para entrar -->
@@ -267,6 +268,15 @@
     </button>
   </div>
 
-  <script type="module" src="/js/main.js?v=27"></script>
+  <!-- Velo negro de la entrada cinematográfica -->
+  <div id="cine-veil" aria-hidden="true"></div>
+
+  <!-- Cursor propio: punto y aro (solo con ratón) -->
+  <div id="cursor" aria-hidden="true">
+    <div class="cursor-ring"><i></i></div>
+    <div class="cursor-dot"><i></i></div>
+  </div>
+
+  <script type="module" src="/js/main.js?v=28"></script>
 </body>
 </html>

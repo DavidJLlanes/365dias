@@ -14,6 +14,21 @@ export const GALLERY_CONFIG = {
   paintingHeight: 2.86,
   frameDepth: 0.08,
   frameBorder: 0.075,
+  // Marco de museo (js/frames.js): moldura grafito con filete de metal y passe-partout
+  frame: {
+    mat: 0.13,             // ancho del passe-partout alrededor de la foto
+    moulding: 0.055,       // ancho frontal de la moldura
+    projection: 0.075,     // cuánto sobresale la moldura por delante de la foto
+    lip: 0.012,            // filete de metal en el borde interior de la moldura
+    bevel: 0.01,           // bisel a 45° del passe-partout
+    bodyColor: '#141312',
+    metalColor: '#b49a74',
+    matColor: '#efebe3',
+    bevelColor: '#fbf9f4',
+    shadowSpread: 0.34,    // penumbra de la sombra en la pared
+    shadowDrop: 0.12,      // la sombra cae hacia abajo (los focos están arriba)
+    shadowOpacity: 0.5
+  },
   paintingCenterY: 0.0,
   wallOffset: 0.16, // la pared está 0.16 por detrás de la cara del cuadro
   floorY: -4.2,
@@ -30,6 +45,17 @@ export const GALLERY_CONFIG = {
     slatPitch: 0.62,         // paso de las lamas concéntricas
     rodEvery: 5,             // una varilla de cuelgue cada N focos
     rodColor: '#151413'
+  },
+
+  // Postproceso (js/postfx.js). Se puede apagar con ?fx=0 para comparar.
+  postfx: {
+    enabled: true,
+    bloomStrength: 0.6,    // brillo suave alrededor de las luces
+    bloomRadius: 0.55,
+    bloomThreshold: 1.08, // solo lo que pasa del blanco (las fotos nunca brillan)
+    focusBlurPx: 9,        // desenfoque del fondo al acercarse a una foto
+    vignette: 0.32,
+    grain: 0.02
   },
 
   // Acabado de pared y suelo: 'noche' | 'calida' | 'piedra' (se puede probar con ?acabado=)
