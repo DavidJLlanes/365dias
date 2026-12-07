@@ -19,7 +19,7 @@ Galería circular 3D interactiva en español para **365Fotos.es** con Three.js, 
 - Recorte interactivo exacto al interior del marco (`2.0 : 2.86` → `1000 × 1430 px`) llegando borde a borde hasta el marco negro, sin título ni texto sobre la imagen.
 - Exportación y almacenamiento automático en formato **WebP al 80% de calidad** (`images/0001.webp` … `images/0365.webp`) actualizando `images/manifest.json`.
 - **Seguridad en producción:** define la variable de entorno `ADMIN_PASSWORD` al ejecutar `server.mjs` para proteger `/admin` y `/api/admin/*` con autenticación HTTP Basic (sirve el sitio siempre por HTTPS). Sin contraseña, `/admin` solo funciona en local: si `NODE_ENV=production` o `HOST` no es `127.0.0.1`/`localhost`, el panel responde 403.
-- El servidor solo publica `index.html`, los favicons y las carpetas `js/`, `css/`, `images/` y `audio/`. Cualquier otro archivo (`.env`, `.git`, `server.mjs`…) devuelve 404.
+- El servidor solo publica `index.html`, los iconos (`favicon.ico`, `apple-touch-icon.png`, carpeta `icons/`), `og.jpg`, los manifest de la app (`manifest.webmanifest` y `admin.webmanifest`), `sw.js`, `offline.html`, `browserconfig.xml` y las carpetas `js/`, `css/`, `images/`, `audio/` y `fonts/`. Cualquier otro archivo (`.env`, `.git`, `server.mjs`…) devuelve 404.
 
 ## Añadir audio (`/audio`)
 
