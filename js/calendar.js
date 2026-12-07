@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG } from './config.js?v=25';
+import { GALLERY_CONFIG } from './config.js?v=26';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -127,6 +127,12 @@ export class CalendarView {
 
     window.addEventListener('resize', () => this.moveIndicator(false));
     document.fonts?.ready?.then(() => this.moveIndicator(false));
+    // Si la fuente llega tarde o cambia el tamaño de una palabra, la línea se vuelve a medir
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => this.moveIndicator(false));
+      for (const b of this.switchBtns) ro.observe(b.querySelector('span') || b);
+    }
+    document.fonts?.addEventListener?.('loadingdone', () => this.moveIndicator(false));
   }
 
   /** Línea fina bajo la opción activa: solo transform, se desliza entre opciones. */
