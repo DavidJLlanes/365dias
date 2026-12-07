@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=18';
+import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=19';
 
 /**
  * Generador determinista de números pseudoaleatorios por día,
@@ -227,22 +227,33 @@ export function createOpeningTitleTexture(text) {
 }
 
 /**
- * Administra la carga de imágenes reales desde /images o la generación de tarjetas numeradas.
+ * Administra la carga de imágenes reales desde /images (o /images/AAAA) o la generación
+ * de tarjetas numeradas. Cada día puede cargarse en miniatura (vista cenital y fondo)
+ * o a resolución completa (cuadros cercanos a la cámara).
  */
 export class PaintingTextureManager {
   constructor() {
     this.manifest = { mode: 'placeholder', extension: 'webp', availableDays: [] };
     this.loader = new THREE.TextureLoader();
-    this.cache = new Map();
+    this.cache = new Map(); // clave `${día}:${calidad}`
     this.pending = new Map();
-    this.loadedCount = 0;
+    this.loadedDays = new Set();
     this.total = GALLERY_CONFIG.totalDays;
     this.onProgressCallbacks = [];
   }
 
+  get loadedCount() {
+    return this.loadedDays.size;
+  }
+
+  manifestUrl() {
+    return `${yearImagesBase()}/manifest.json`;
+  }
+
   async init() {
+    this.total = GALLERY_CONFIG.totalDays;
     try {
-      const res = await fetch('./images/manifest.json', { cache: 'no-store' });
+      const res = await fetch(this.manifestUrl(), { cache: 'no-store' });
       if (res.ok) {
         this.manifest = await res.json();
       }
@@ -251,61 +262,82 @@ export class PaintingTextureManager {
     }
   }
 
+  hasPhoto(dayIndex) {
+    return Boolean(this.getImageUrlForDay(dayIndex));
+  }
+
+  /** Último día con foto subida (o null si el año está vacío). */
+  getLatestDay() {
+    const days = this.manifest?.availableDays;
+    if (!Array.isArray(days) || days.length === 0) return null;
+    return Math.max(...days);
+  }
+
+  getCaption(dayIndex) {
+    return this.manifest?.captionsByDay?.[dayIndex] || '';
+  }
+
   getImageUrlForDay(dayIndex) {
     const padded = String(dayIndex).padStart(4, '0');
     const ts = this.manifest?.timestampsByDay?.[dayIndex] || '';
     const suffix = ts ? `?v=${ts}` : '';
+    const ext = this.manifest?.extension || 'webp';
 
     if (this.manifest?.filesByDay?.[dayIndex]) {
-      return `./${this.manifest.filesByDay[dayIndex]}${suffix}`;
+      return `/${this.manifest.filesByDay[dayIndex]}${suffix}`;
     }
     if (this.manifest?.mode === 'all') {
-      const ext = this.manifest.extension || 'webp';
-      return `./images/${padded}.${ext}${suffix}`;
+      return `${yearImagesBase()}/${padded}.${ext}${suffix}`;
     }
     if (
       this.manifest?.mode === 'custom' &&
       Array.isArray(this.manifest.availableDays) &&
       this.manifest.availableDays.includes(dayIndex)
     ) {
-      const ext = this.manifest.extension || 'webp';
-      return `./images/${padded}.${ext}${suffix}`;
+      return `${yearImagesBase()}/${padded}.${ext}${suffix}`;
     }
     return null;
   }
 
-  async syncManifestChanges() {
-    const prevFiles = this.manifest?.filesByDay || {};
-    const prevTimestamps = this.manifest?.timestampsByDay || {};
-    const prevMode = this.manifest?.mode;
+  getThumbUrlForDay(dayIndex) {
+    const thumb = this.manifest?.thumbsByDay?.[dayIndex];
+    return thumb ? `/${thumb}` : null;
+  }
 
+  disposeDay(dayIndex) {
+    for (const q of ['thumb', 'full']) {
+      const key = `${dayIndex}:${q}`;
+      const cached = this.cache.get(key);
+      if (cached) {
+        cached.dispose();
+        this.cache.delete(key);
+      }
+      this.pending.delete(key);
+    }
+    this.loadedDays.delete(dayIndex);
+  }
+
+  async syncManifestChanges() {
+    const prev = this.manifest || {};
     try {
-      const res = await fetch('./images/manifest.json', { cache: 'no-store' });
+      const res = await fetch(this.manifestUrl(), { cache: 'no-store' });
       if (!res.ok) return [];
-      const nextManifest = await res.json();
-      const nextFiles = nextManifest?.filesByDay || {};
-      const nextTimestamps = nextManifest?.timestampsByDay || {};
-      const nextMode = nextManifest?.mode;
+      const next = await res.json();
 
       const changedDays = [];
       for (let d = 1; d <= this.total; d++) {
         if (
-          prevFiles[d] !== nextFiles[d] ||
-          prevTimestamps[d] !== nextTimestamps[d] ||
-          prevMode !== nextMode
+          prev.filesByDay?.[d] !== next.filesByDay?.[d] ||
+          prev.timestampsByDay?.[d] !== next.timestampsByDay?.[d] ||
+          prev.thumbsByDay?.[d] !== next.thumbsByDay?.[d] ||
+          prev.mode !== next.mode
         ) {
           changedDays.push(d);
-          const cached = this.cache.get(d);
-          if (cached) {
-            cached.dispose();
-            this.cache.delete(d);
-            this.loadedCount = Math.max(0, this.loadedCount - 1);
-          }
-          this.pending.delete(d);
+          this.disposeDay(d);
         }
       }
 
-      this.manifest = nextManifest;
+      this.manifest = next;
       return changedDays;
     } catch {
       return [];
@@ -317,26 +349,38 @@ export class PaintingTextureManager {
   }
 
   notifyProgress() {
-    const pct = Math.min(100, Math.round((this.loadedCount / this.total) * 100));
+    const pct = this.getProgressPercent();
     this.onProgressCallbacks.forEach((cb) => cb(pct, this.loadedCount, this.total));
   }
 
-  loadDayTexture(dayIndex) {
-    if (this.cache.has(dayIndex)) {
-      return Promise.resolve(this.cache.get(dayIndex));
+  /**
+   * Carga la textura de un día. quality = 'thumb' usa la miniatura si existe;
+   * si no la hay, usa la imagen completa.
+   */
+  loadDayTexture(dayIndex, quality = 'full') {
+    const fullUrl = this.getImageUrlForDay(dayIndex);
+    const thumbUrl = this.getThumbUrlForDay(dayIndex);
+    const q = quality === 'thumb' && thumbUrl ? 'thumb' : 'full';
+    const key = `${dayIndex}:${fullUrl ? q : 'full'}`;
+
+    if (this.cache.has(key)) {
+      return Promise.resolve(this.cache.get(key));
     }
-    if (this.pending.has(dayIndex)) {
-      return this.pending.get(dayIndex);
+    if (this.pending.has(key)) {
+      return this.pending.get(key);
     }
 
-    const url = this.getImageUrlForDay(dayIndex);
+    const url = q === 'thumb' ? thumbUrl : fullUrl;
+    const done = (tex, resolve) => {
+      this.cache.set(key, tex);
+      this.loadedDays.add(dayIndex);
+      this.notifyProgress();
+      resolve(tex);
+    };
+
     const promise = new Promise((resolve) => {
       if (!url) {
-        const tex = createPlaceholderPaintingTexture(dayIndex);
-        this.cache.set(dayIndex, tex);
-        this.loadedCount += 1;
-        this.notifyProgress();
-        resolve(tex);
+        done(createPlaceholderPaintingTexture(dayIndex), resolve);
         return;
       }
 
@@ -347,27 +391,30 @@ export class PaintingTextureManager {
           tex.wrapS = THREE.ClampToEdgeWrapping;
           tex.wrapT = THREE.ClampToEdgeWrapping;
           tex.anisotropy = 4;
-          this.cache.set(dayIndex, tex);
-          this.loadedCount += 1;
-          this.notifyProgress();
-          resolve(tex);
+          done(tex, resolve);
         },
         undefined,
         () => {
           // Si falla la carga de la imagen, vuelve al marcador de posición numerado
-          const fallback = createPlaceholderPaintingTexture(dayIndex);
-          this.cache.set(dayIndex, fallback);
-          this.loadedCount += 1;
-          this.notifyProgress();
-          resolve(fallback);
+          done(createPlaceholderPaintingTexture(dayIndex), resolve);
         }
       );
     }).finally(() => {
-      this.pending.delete(dayIndex);
+      this.pending.delete(key);
     });
 
-    this.pending.set(dayIndex, promise);
+    this.pending.set(key, promise);
     return promise;
+  }
+
+  /** Libera la versión en miniatura cuando ya está la completa. */
+  releaseThumb(dayIndex) {
+    const key = `${dayIndex}:thumb`;
+    const cached = this.cache.get(key);
+    if (cached) {
+      cached.dispose();
+      this.cache.delete(key);
+    }
   }
 
   getProgressPercent() {
@@ -376,7 +423,7 @@ export class PaintingTextureManager {
 
   loadShadowTexture() {
     if (this.manifest?.customShadow) {
-      return this.loader.load('./images/shadow.png', undefined, undefined, () => {});
+      return this.loader.load('/images/shadow.png', undefined, undefined, () => {});
     }
     return createShadowTexture();
   }

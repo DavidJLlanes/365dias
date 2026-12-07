@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+
 :root {
   --bg: #09090b;
   --surface: #121216;
@@ -313,6 +321,8 @@ select {
 }
 
 .day-select,
+.year-select,
+.caption-input,
 .filter-select,
 .search-input {
   background: var(--surface-2);
@@ -781,6 +791,135 @@ select {
 .toast.is-error {
   border-color: rgba(255, 107, 107, 0.5);
   color: #ff9a9a;
+}
+
+/* Año, texto de la foto, borrar, visitas y copia */
+.year-select {
+  margin-left: 14px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.year-select[hidden] {
+  display: none;
+}
+
+.caption-block {
+  gap: 10px;
+}
+
+.caption-block[hidden] {
+  display: none;
+}
+
+.caption-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 64px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.delete-photo-btn {
+  align-self: flex-start;
+  color: var(--text-dim);
+  border-color: transparent;
+}
+
+.delete-photo-btn[hidden] {
+  display: none;
+}
+
+.delete-photo-btn:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: transparent;
+}
+
+.delete-photo-btn.is-confirming {
+  color: var(--danger);
+  border-color: rgba(255, 107, 107, 0.4);
+}
+
+.insights-section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 48px;
+  padding: 40px 0 24px;
+  border-top: 1px solid var(--border);
+}
+
+.insights-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.insights-title {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.insights-numbers {
+  display: flex;
+  gap: 36px;
+}
+
+.insights-num {
+  display: block;
+  font-size: 32px;
+  font-weight: 300;
+}
+
+.insights-label,
+.insights-note {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.insights-note[hidden] {
+  display: none;
+}
+
+.insights-top {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.insights-top li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.insights-top img {
+  width: 28px;
+  height: 40px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+.insights-top a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.insights-top a:hover {
+  color: var(--text);
+}
+
+.insights-top .count {
+  color: var(--text-dim);
 }
 
 @media (max-width: 900px) {

@@ -1,6 +1,8 @@
 /**
  * Configuración global de la galería 365Fotos.es
  */
+export const SITE_TITLE = '365Fotos.es';
+
 export const GALLERY_CONFIG = {
   siteName: '365Fotos.es',
   totalDays: 365,
@@ -82,6 +84,26 @@ export const GALLERY_CONFIG = {
   }
 };
 
+/** Primer año de la galería: sus fotos están en /images; los siguientes, en /images/AAAA. */
+export const BASE_YEAR = 2026;
+
+export function daysInYear(year) {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365;
+}
+
+/** Carpeta pública de las fotos de un año. */
+export function yearImagesBase(year = GALLERY_CONFIG.year) {
+  return year === BASE_YEAR ? '/images' : `/images/${year}`;
+}
+
+/** Cambia el año activo (número de días incluido) antes de construir la galería o el panel. */
+export function setGalleryYear(year) {
+  const y = Number.isInteger(year) && year >= BASE_YEAR ? year : BASE_YEAR;
+  GALLERY_CONFIG.year = y;
+  GALLERY_CONFIG.totalDays = daysInYear(y);
+  return y;
+}
+
 /**
  * Convierte el índice de día (1..365) a etiqueta legible en español.
  */
@@ -91,6 +113,7 @@ export function formatDayInfo(dayIndex, year = GALLERY_CONFIG.year) {
   const dayOfMonth = date.getUTCDate();
   const monthName = GALLERY_CONFIG.monthsShort[date.getUTCMonth()];
   return {
+    year,
     dayNumber: clamped,
     dayLabel: `Día ${clamped}`,
     dateLabel: `${dayOfMonth} ${monthName}`,
