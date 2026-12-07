@@ -622,34 +622,6 @@ body.hud-visible #audio-toggle {
 }
 
 /* ==========================================================================
-   Guía sutil de controles
-   ========================================================================== */
-
-#controls-guide {
-  position: fixed;
-  bottom: 92px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 120;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.9s ease;
-}
-
-#controls-guide.is-visible {
-  opacity: 0.9;
-}
-
-.guide-wheel-dot {
-  animation: guide-wheel 2.2s ease-in-out infinite;
-}
-
-@keyframes guide-wheel {
-  0%, 100% { transform: translateY(0); opacity: 0.5; }
-  50% { transform: translateY(5px); opacity: 1; }
-}
-
-/* ==========================================================================
    UI de Vista Detalle de Cuadro
    ========================================================================== */
 
@@ -1133,18 +1105,6 @@ body.hud-visible #audio-toggle {
   color: #ffffff;
 }
 
-/* Guía para pantallas táctiles: solo texto */
-.touch-guide {
-  display: block;
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.75);
-  text-align: center;
-  white-space: nowrap;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1174,10 +1134,6 @@ body.hud-visible #audio-toggle {
 
   #minimap:active {
     transform: scale(0.54);
-  }
-
-  #controls-guide svg {
-    display: none;
   }
 
   .dp-share {

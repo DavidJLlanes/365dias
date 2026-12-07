@@ -136,7 +136,6 @@ async function bootstrap() {
       ui.updateMinimap(state);
     },
     onUserMove: () => {
-      ui.hideControlsGuide();
     },
     onPaintingClick: () => {
       audio.playEffect('click');
@@ -175,7 +174,6 @@ async function bootstrap() {
     audio,
     getActiveDay: () => gallery.activeDay,
     onOpen: () => {
-      ui.hideControlsGuide();
       if (gallery.mode === 'detail') gallery.closeDetail();
       else if (gallery.mode === 'topdown') gallery.closeTopDown();
     },

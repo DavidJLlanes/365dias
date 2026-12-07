@@ -128,8 +128,7 @@
 }
 
 body.cal-open #day-counter,
-body.cal-open #minimap,
-body.cal-open #controls-guide {
+body.cal-open #minimap {
   opacity: 0 !important;
   pointer-events: none !important;
 }
