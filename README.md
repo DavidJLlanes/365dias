@@ -36,6 +36,7 @@ Cada año tiene su propia sala. Las fotos de 2027 (el primer año) están en `im
 - `/rss.xml` publica las últimas 30 fotos. También hay `/sitemap.xml` y `/robots.txt`.
 - Define `SITE_URL` si el dominio no es `https://365fotos.es`.
 - nginx debe pasar todas las rutas a Node (no solo `/`), para que funcionen `/2027/123`, `/archivo` y `/rss.xml`.
+- En el `location` de nginx conviene `proxy_set_header X-Real-IP $remote_addr;` y `proxy_set_header X-Forwarded-Proto $scheme;`: así el freno de intentos de contraseña del panel cuenta por IP real y se envía HSTS.
 
 ## Miniaturas, textos y borrado (`/admin`)
 

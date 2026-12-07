@@ -189,13 +189,28 @@ async function setPublishAt(year, day, publishAt) {
     if (Object.keys(data[key]).length === 0) delete data[key];
   }
   await fsp.mkdir(DATA_DIR, { recursive: true });
-  await fsp.writeFile(SCHEDULE_PATH, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  await writeJsonAtomic(SCHEDULE_PATH, data);
 }
 
 async function getPublishAt(year, day) {
   const data = await loadSchedule();
   const t = Number(data[String(year)]?.[day]);
   return Number.isFinite(t) && t > 0 ? t : null;
+}
+
+/** Escribe JSON en un temporal y lo renombra: un corte a mitad no deja el archivo roto. */
+async function writeJsonAtomic(filePath, data, pretty = true) {
+  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(data, null, pretty ? 2 : 0) + '\n', 'utf8');
+  await fsp.rename(tmp, filePath);
+}
+
+/* Los cambios del panel se aplican de uno en uno para que dos peticiones a la vez no se pisen. */
+let writeQueue = Promise.resolve();
+function serialized(task) {
+  const run = writeQueue.then(task, task);
+  writeQueue = run.catch(() => {});
+  return run;
 }
 
 async function readJsonFile(filePath, fallback) {
@@ -301,7 +316,7 @@ async function scanAndSyncManifest(year) {
     manifest.captionsByDay = omit(captionsByDay);
   }
 
-  await fsp.writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  await writeJsonAtomic(path.join(dir, 'manifest.json'), manifest);
   const entry = { manifest, full, sizesByDay, pending };
   manifests.set(year, entry);
   return entry;
@@ -341,19 +356,106 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
+/* Freno a la fuerza bruta: tras demasiados fallos de contraseña desde una IP, espera. */
+const AUTH_MAX_FAILS = 10;
+const AUTH_WINDOW_MS = 15 * 60 * 1000;
+const AUTH_MAX_FAILS_ALL = 200; // tope global por si la IP viene falseada en las cabeceras
+const authFails = new Map();
+
+function clientIp(req) {
+  const remote = req.socket.remoteAddress || '';
+  // Detrás de nginx (conexión local) la IP real llega en X-Real-IP o al final de X-Forwarded-For
+  if (/^(?:127\.|::1$|::ffff:127\.)/.test(remote)) {
+    const real = String(req.headers['x-real-ip'] || '').trim();
+    if (real) return real;
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',').map((v) => v.trim()).filter(Boolean);
+    if (fwd.length) return fwd[fwd.length - 1];
+  }
+  return remote;
+}
+
+function activeFails(key) {
+  const entry = authFails.get(key);
+  if (!entry) return 0;
+  if (Date.now() - entry.first > AUTH_WINDOW_MS) {
+    authFails.delete(key);
+    return 0;
+  }
+  return entry.count;
+}
+
+function authBlocked(ip) {
+  return activeFails(ip) >= AUTH_MAX_FAILS || activeFails('*') >= AUTH_MAX_FAILS_ALL;
+}
+
+function noteAuthFail(ip) {
+  const now = Date.now();
+  for (const key of [ip, '*']) {
+    const entry = authFails.get(key);
+    if (!entry || now - entry.first > AUTH_WINDOW_MS) authFails.set(key, { first: now, count: 1 });
+    else entry.count++;
+  }
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, entry] of authFails) if (now - entry.first > AUTH_WINDOW_MS) authFails.delete(ip);
+}, AUTH_WINDOW_MS).unref();
+
+/** Rechaza cambios del panel lanzados desde otra web (el navegador reenvía la contraseña guardada). */
+function isCrossSiteWrite(req) {
+  const method = req.method || 'GET';
+  if (method === 'GET' || method === 'HEAD') return false;
+  const site = req.headers['sec-fetch-site'];
+  if (site) return site !== 'same-origin' && site !== 'none';
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  try {
+    const o = new URL(origin);
+    return o.origin !== new URL(SITE_URL).origin && o.host !== req.headers.host;
+  } catch {
+    return true;
+  }
+}
+
+function setSecurityHeaders(req, res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'");
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
+}
+
 function checkAdminAuth(req, res) {
   if (ADMIN_LOCKED) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Panel desactivado: define ADMIN_PASSWORD para usar /admin fuera de local.');
     return false;
   }
+  if (isCrossSiteWrite(req)) {
+    sendText(res, 403, 'Petición rechazada: origen no permitido.');
+    return false;
+  }
   if (!ADMIN_PASSWORD) return true;
+  const ip = clientIp(req);
+  if (authBlocked(ip)) {
+    res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': String(AUTH_WINDOW_MS / 1000) });
+    res.end('Demasiados intentos. Prueba de nuevo en unos minutos.');
+    return false;
+  }
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Basic ')) {
     const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf8');
     const sepIndex = decoded.indexOf(':');
     const pass = sepIndex >= 0 ? decoded.slice(sepIndex + 1) : '';
-    if (safeEqual(pass, ADMIN_PASSWORD)) return true;
+    if (safeEqual(pass, ADMIN_PASSWORD)) {
+      authFails.delete(ip);
+      return true;
+    }
+    noteAuthFail(ip);
   }
   res.writeHead(401, {
     'WWW-Authenticate': `Basic realm="${SITE_NAME} Admin"`,
@@ -508,7 +610,7 @@ async function writeCaption(year, day, text) {
   const captions = await readJsonFile(file, {});
   if (text) captions[day] = text;
   else delete captions[day];
-  await fsp.writeFile(file, JSON.stringify(captions, null, 2) + '\n', 'utf8');
+  await writeJsonAtomic(file, captions);
 }
 
 function parsePublishAt(value) {
@@ -655,7 +757,7 @@ async function handleApiProyectoText(req, res) {
     return;
   }
   await fsp.mkdir(DATA_DIR, { recursive: true });
-  await fsp.writeFile(PROYECTO_PATH, JSON.stringify({ text }, null, 2) + '\n', 'utf8');
+  await writeJsonAtomic(PROYECTO_PATH, { text });
   sendJson(res, 200, await readProyecto());
 }
 
@@ -675,10 +777,10 @@ function handleApiBackup(res) {
   const parts = ['images'];
   if (fs.existsSync(DATA_DIR)) parts.push('data');
   const stamp = todayIso();
-  const tar = spawn('tar', ['-czf', '-', '-C', ROOT_DIR, ...parts]);
-  let started = false;
-  tar.stdout.once('data', () => {
-    started = true;
+  const tar = spawn('tar', ['-czf', '-', '-C', ROOT_DIR, ...parts], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  tar.stderr.on('data', (chunk) => {
+    if (stderr.length < 2000) stderr += chunk;
   });
   res.writeHead(200, {
     'Content-Type': 'application/gzip',
@@ -686,8 +788,18 @@ function handleApiBackup(res) {
     'Cache-Control': 'no-store'
   });
   tar.stdout.pipe(res);
-  tar.on('error', () => {
-    if (!started) res.end();
+  // Si la descarga se corta, no deja tar trabajando
+  res.on('close', () => {
+    if (tar.exitCode === null) tar.kill();
+  });
+  // Si tar falla, la descarga se corta en vez de terminar con una copia incompleta que parece buena
+  const fail = (why) => {
+    console.error('Copia de seguridad fallida:', why);
+    res.destroy();
+  };
+  tar.on('error', (err) => fail(err.message));
+  tar.on('close', (code) => {
+    if (code !== 0) fail(`tar salió con código ${code}. ${stderr.trim()}`);
   });
 }
 
@@ -712,7 +824,7 @@ async function flushStats() {
   const keys = Object.keys(stats.views).sort();
   while (keys.length > 400) delete stats.views[keys.shift()];
   await fsp.mkdir(DATA_DIR, { recursive: true });
-  await fsp.writeFile(STATS_PATH, JSON.stringify(stats) + '\n', 'utf8');
+  await writeJsonAtomic(STATS_PATH, stats, false);
 }
 
 setInterval(() => {
@@ -1082,8 +1194,9 @@ function notFound(res) {
    -------------------------------------------------------------------------- */
 
 const server = http.createServer(async (req, res) => {
+  setSecurityHeaders(req, res);
   try {
-    const reqUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    const reqUrl = new URL(req.url || '/', 'http://localhost');
     let pathname;
     try {
       pathname = decodeURIComponent(reqUrl.pathname);
@@ -1119,12 +1232,12 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (pathname === '/api/admin/proyecto' && (method === 'PUT' || method === 'POST')) {
-        await handleApiProyectoText(req, res);
+        await serialized(() => handleApiProyectoText(req, res));
         return;
       }
       if (pathname === '/api/admin/proyecto/foto') {
         if (method === 'PUT' || method === 'POST') {
-          await handleApiProyectoPhoto(req, res);
+          await serialized(() => handleApiProyectoPhoto(req, res));
           return;
         }
         if (method === 'DELETE') {
@@ -1154,23 +1267,23 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         if (!sub && (method === 'POST' || method === 'PUT')) {
-          await handleApiPhotoUpload(req, res, year, day, parsePublishAt(reqUrl.searchParams.get('publishAt')));
+          await serialized(() => handleApiPhotoUpload(req, res, year, day, parsePublishAt(reqUrl.searchParams.get('publishAt'))));
           return;
         }
         if (sub === 'schedule' && (method === 'POST' || method === 'PUT')) {
-          await handleApiSchedule(req, res, year, day);
+          await serialized(() => handleApiSchedule(req, res, year, day));
           return;
         }
         if (!sub && method === 'DELETE') {
-          await handleApiPhotoDelete(res, year, day);
+          await serialized(() => handleApiPhotoDelete(res, year, day));
           return;
         }
         if ((sub === 'thumb' || sub === 'og') && (method === 'POST' || method === 'PUT')) {
-          await handleApiVariantUpload(req, res, year, day, sub);
+          await serialized(() => handleApiVariantUpload(req, res, year, day, sub));
           return;
         }
         if (sub === 'caption' && (method === 'POST' || method === 'PUT')) {
-          await handleApiCaption(req, res, year, day);
+          await serialized(() => handleApiCaption(req, res, year, day));
           return;
         }
       }
@@ -1253,8 +1366,10 @@ const server = http.createServer(async (req, res) => {
     await serveStaticFile(res, path.join(ROOT_DIR, relPath), method, reqUrl.searchParams.has('v'));
   } catch (err) {
     const status = err?.statusCode || 500;
+    // Los errores internos (rutas de disco, etc.) van al log, no al visitante
+    if (!err?.statusCode) console.error(err);
     if (!res.headersSent) {
-      sendJson(res, status, { error: err?.message || 'Error interno del servidor' });
+      sendJson(res, status, { error: err?.statusCode ? err.message : 'Error interno del servidor' });
     } else {
       res.end();
     }
