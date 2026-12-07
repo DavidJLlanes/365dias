@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=23';
+import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=24';
 
 /**
  * Generador determinista de números pseudoaleatorios por día,
@@ -302,6 +302,15 @@ export class PaintingTextureManager {
   getThumbUrlForDay(dayIndex) {
     const thumb = this.manifest?.thumbsByDay?.[dayIndex];
     return thumb ? `/${thumb}` : null;
+  }
+
+  /** Imagen a resolución completa para la pantalla completa (URL de la foto o la tarjeta del día). */
+  getFullImageSrc(dayIndex) {
+    const url = this.getImageUrlForDay(dayIndex);
+    if (url) return url;
+    const img = this.cache.get(`${dayIndex}:full`)?.image;
+    if (img && typeof img.toDataURL === 'function') return img.toDataURL('image/png');
+    return createPlaceholderPaintingTexture(dayIndex).image.toDataURL('image/png');
   }
 
   disposeDay(dayIndex) {

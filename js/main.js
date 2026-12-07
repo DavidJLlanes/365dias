@@ -1,9 +1,10 @@
-import { AudioEngine } from './audio.js?v=23';
-import { Gallery3D } from './gallery3d.js?v=23';
-import { PaintingTextureManager } from './textures.js?v=23';
-import { GalleryUI } from './ui.js?v=23';
-import { CalendarView } from './calendar.js?v=23';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=23';
+import { AudioEngine } from './audio.js?v=24';
+import { Gallery3D } from './gallery3d.js?v=24';
+import { PaintingTextureManager } from './textures.js?v=24';
+import { GalleryUI } from './ui.js?v=24';
+import { CalendarView } from './calendar.js?v=24';
+import { PhotoViewer } from './viewer.js?v=24';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=24';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {
@@ -58,6 +59,7 @@ async function bootstrap() {
 
   let gallery = null;
   let calendar = null;
+  let viewer = null;
 
   const ui = new GalleryUI(audio, {
     onEnterGallery: () => {
@@ -140,6 +142,11 @@ async function bootstrap() {
     onPaintingClick: () => {
       audio.playEffect('click');
     },
+    onPaintingFullscreen: (day) => {
+      if (viewer.isOpen()) return;
+      audio.playEffect('click');
+      viewer.open(day, textureManager.getFullImageSrc(day));
+    },
     onDetailChange: (day, isStep) => {
       ui.showDetail(day, isStep, textureManager.getCaption(day));
       setRoute(day);
@@ -166,6 +173,18 @@ async function bootstrap() {
     },
     onTopDownHover: (hoverInfo) => {
       ui.updateTopDownHover(hoverInfo);
+    }
+  });
+
+  viewer = new PhotoViewer({
+    audio,
+    getSourceRect: (day) => gallery.getPaintingScreenRect(day),
+    onOpen: () => {
+      // La sala deja de dibujarse mientras la tapa la foto
+      gallery.setPaused(true);
+    },
+    onBeforeClose: () => {
+      gallery.setPaused(false);
     }
   });
 
