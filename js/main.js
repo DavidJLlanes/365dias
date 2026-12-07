@@ -1,8 +1,9 @@
-import { AudioEngine } from './audio.js?v=19';
-import { Gallery3D } from './gallery3d.js?v=19';
-import { PaintingTextureManager } from './textures.js?v=19';
-import { GalleryUI } from './ui.js?v=19';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=19';
+import { AudioEngine } from './audio.js?v=20';
+import { Gallery3D } from './gallery3d.js?v=20';
+import { PaintingTextureManager } from './textures.js?v=20';
+import { GalleryUI } from './ui.js?v=20';
+import { CalendarView } from './calendar.js?v=20';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=20';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {
@@ -56,6 +57,7 @@ async function bootstrap() {
   await Promise.all([audio.init(), textureManager.init()]);
 
   let gallery = null;
+  let calendar = null;
 
   const ui = new GalleryUI(audio, {
     onEnterGallery: () => {
@@ -63,8 +65,11 @@ async function bootstrap() {
       const target = pendingDay || textureManager.getLatestDay() || 1;
       gallery.enterGalleryFromIntro(target, { openDetail: Boolean(pendingDay) });
       pendingDay = null;
+      calendar.setSwitchVisible(true);
     },
     onReturnToIntro: () => {
+      calendar.setView('sala');
+      calendar.setSwitchVisible(false);
       gallery.returnToIntro();
       setRoute(null);
     },
@@ -89,6 +94,7 @@ async function bootstrap() {
       }
     },
     onToggleTopDown: () => {
+      if (calendar.isOpen()) return;
       if (gallery.mode === 'topdown') {
         gallery.closeTopDown();
       } else {
@@ -163,6 +169,26 @@ async function bootstrap() {
       ui.updateTopDownHover(hoverInfo);
     }
   });
+
+  calendar = new CalendarView({
+    textureManager,
+    audio,
+    getActiveDay: () => gallery.activeDay,
+    onOpen: () => {
+      ui.hideControlsGuide();
+      if (gallery.mode === 'detail') gallery.closeDetail();
+      else if (gallery.mode === 'topdown') gallery.closeTopDown();
+    },
+    onClose: () => {
+      gallery.setPaused(false);
+    },
+    onPickDay: (day) => {
+      gallery.setPaused(false);
+      gallery.showDayFromCalendar(day);
+    }
+  });
+  // La sala deja de dibujarse solo cuando el calendario la tapa por completo
+  calendar.onCovered = () => gallery.setPaused(true);
 
   const refreshGalleryIfChanged = async () => {
     const changedDays = await textureManager.syncManifestChanges();

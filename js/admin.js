@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=19';
+import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=20';
 
 const OUT_W = GALLERY_CONFIG.photoExportWidth || 1000;
 const OUT_H = GALLERY_CONFIG.photoExportHeight || 1430;

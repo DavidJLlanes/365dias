@@ -17,7 +17,8 @@
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/css/styles.css?v=19" />
+  <link rel="stylesheet" href="/css/styles.css?v=20" />
+  <link rel="stylesheet" href="/css/calendar.css?v=20" />
 
   <script type="importmap">
     {
@@ -270,6 +271,34 @@
     <div id="topdown-hover-pill" aria-hidden="true"></div>
   </div>
 
-  <script type="module" src="/js/main.js?v=19"></script>
+  <!-- Selector minimalista de vista en la base: Sala · Mes · Año -->
+  <nav id="view-switch" aria-label="Vista" inert>
+    <button type="button" data-view="sala" class="is-active" aria-pressed="true"><span>Sala</span></button>
+    <button type="button" data-view="mes" aria-pressed="false"><span>Mes</span></button>
+    <button type="button" data-view="ano" aria-pressed="false"><span>Año</span></button>
+    <i class="vs-indicator" aria-hidden="true"></i>
+  </nav>
+
+  <!-- Vistas de año y de mes -->
+  <section id="calendar" aria-label="Calendario de fotos" aria-hidden="true" inert>
+    <div class="cal-pane cal-year" aria-hidden="true" inert>
+      <header class="cal-head">
+        <h2 class="cal-y-title">2026</h2>
+        <span class="cal-y-count" aria-label="Fotos subidas"></span>
+      </header>
+      <div class="cal-y-months"></div>
+    </div>
+
+    <div class="cal-pane cal-month" aria-hidden="true" inert>
+      <header class="cal-head cal-m-head">
+        <button class="cal-m-arrow cal-m-prev" type="button" aria-label="Mes anterior"><span></span></button>
+        <h2 class="cal-m-title"><span class="cal-m-name">Enero</span><button class="cal-m-year" type="button" aria-label="Ver el año completo">2026</button></h2>
+        <button class="cal-m-arrow cal-m-next" type="button" aria-label="Mes siguiente"><span></span></button>
+      </header>
+      <div class="cal-m-gridwrap"></div>
+    </div>
+  </section>
+
+  <script type="module" src="/js/main.js?v=20"></script>
 </body>
 </html>
