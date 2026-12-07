@@ -28,7 +28,6 @@ export class GalleryUI {
     this.navNextDayBtn = document.getElementById('nav-next-day');
     this.navNextMonthBtn = document.getElementById('nav-next-month');
     this.audioToggleBtn = document.getElementById('audio-toggle');
-    this.controlsGuideEl = document.getElementById('controls-guide');
 
     this.detailUi = document.getElementById('detail-ui');
     this.dpLabelInner = this.detailUi.querySelector('.dp-label-inner');
@@ -50,15 +49,9 @@ export class GalleryUI {
     this.topdownCloseBtn = this.topdownUi.querySelector('.topdown-close-btn');
     this.topdownHoverPill = document.getElementById('topdown-hover-pill');
 
-    this.guideTimer = null;
     this.loaderRaf = null;
     this.lastCounterText = '';
     this.topdownPromptShown = false;
-
-    this.isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    if (this.isCoarsePointer && this.controlsGuideEl) {
-      this.controlsGuideEl.innerHTML = '<span class="touch-guide">Desliza para recorrer · Toca una foto</span>';
-    }
 
     this.initCounter('1');
     this.bindEvents();
@@ -191,7 +184,6 @@ export class GalleryUI {
     this.introOverlay.setAttribute('aria-hidden', 'false');
     this.introOverlay.classList.remove('is-hidden');
     document.body.classList.remove('hud-visible');
-    this.hideControlsGuide();
     this.startStarfieldAnimation();
   }
 
@@ -212,16 +204,6 @@ export class GalleryUI {
     }, 1150);
 
     this.callbacks.onEnterGallery?.();
-
-    clearTimeout(this.guideTimer);
-    this.guideTimer = setTimeout(() => {
-      this.controlsGuideEl.classList.add('is-visible');
-    }, 1100);
-  }
-
-  hideControlsGuide() {
-    clearTimeout(this.guideTimer);
-    this.controlsGuideEl.classList.remove('is-visible');
   }
 
   bindEvents() {
@@ -243,7 +225,6 @@ export class GalleryUI {
 
     this.minimapBtn.addEventListener('click', () => {
       this.audio.playEffect('attention');
-      this.hideControlsGuide();
       this.triggerMinimapPulse();
       this.callbacks.onToggleTopDown?.();
     });
@@ -379,7 +360,6 @@ export class GalleryUI {
   }
 
   showDetail(dayIndex, isStep = false, caption = '') {
-    this.hideControlsGuide();
     const info = formatDayInfo(dayIndex);
 
     if (isStep && this.detailUi.classList.contains('is-active')) {
@@ -425,7 +405,6 @@ export class GalleryUI {
   }
 
   showTopDown(initialPercent = 0, radiusPx = null) {
-    this.hideControlsGuide();
     clearTimeout(this.topdownRevealTimer);
     clearTimeout(this.topdownTextTimer);
     if (radiusPx) this.setTopDownRadius(radiusPx);
