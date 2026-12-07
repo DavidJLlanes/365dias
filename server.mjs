@@ -50,6 +50,8 @@ const MONTHS_LONG = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
 ];
 const DEFAULT_DESCRIPTION = 'Una fotografía cada día durante un año, colgada en una galería virtual.';
+const OG_ALT = '365Fotos.es. Una foto cada día durante un año. Galería fotográfica personal de David.';
+const IMAGE_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -67,6 +69,8 @@ const MIME_TYPES = {
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8'
 };
@@ -917,7 +921,9 @@ async function buildPageMeta(year, day, page = null) {
   const years = await publicYears();
   let title = `${SITE_NAME} — Una foto cada día`;
   let description = DEFAULT_DESCRIPTION;
-  let image = absoluteUrl('og.png');
+  let image = absoluteUrl('og.jpg');
+  let imageAlt = OG_ALT;
+  let imageType = 'image/jpeg';
   let imageW = 1200;
   let imageH = 630;
   let urlPath = year === (await defaultPublicYear()) && !day ? '/' : `/${year}`;
@@ -927,12 +933,17 @@ async function buildPageMeta(year, day, page = null) {
     urlPath = `/${year}/${day}`;
     title = `${info.dayLabel} · ${info.dateLabel} ${year} — ${SITE_NAME}`;
     description = manifest.captionsByDay[day] || `La foto del ${info.dayLabel.toLowerCase()} de ${year}: ${info.dayOfMonth} de ${MONTHS_LONG[info.monthIndex].toLowerCase()}.`;
-    if (manifest.ogByDay[day]) {
-      image = absoluteUrl(manifest.ogByDay[day]);
-    } else if (manifest.filesByDay[day]) {
-      image = absoluteUrl(manifest.filesByDay[day]);
-      imageW = 1000;
-      imageH = 1430;
+    const imgRel = manifest.ogByDay[day] || manifest.filesByDay[day];
+    if (imgRel) {
+      image = absoluteUrl(imgRel);
+      imageType = IMAGE_TYPES[path.extname(imgRel).toLowerCase()] || imageType;
+      imageAlt = manifest.captionsByDay[day]
+        ? `${info.dateLabel} ${year}. ${manifest.captionsByDay[day]}`
+        : `Fotografía del ${info.dayOfMonth} de ${MONTHS_LONG[info.monthIndex].toLowerCase()} de ${year} en ${SITE_NAME}`;
+      if (!manifest.ogByDay[day]) {
+        imageW = 1000;
+        imageH = 1430;
+      }
     }
   } else if (page === 'proyecto') {
     urlPath = '/proyecto';
@@ -943,6 +954,26 @@ async function buildPageMeta(year, day, page = null) {
   }
 
   const url = `${SITE_URL}${urlPath}`;
+  const author = { '@type': 'Person', '@id': `${SITE_URL}/#david`, name: 'David', url: `${SITE_URL}/proyecto`,
+    address: { '@type': 'PostalAddress', addressLocality: 'León', addressCountry: 'ES' } };
+  const website = { '@type': 'WebSite', '@id': `${SITE_URL}/#web`, url: `${SITE_URL}/`, name: SITE_NAME,
+    description: DEFAULT_DESCRIPTION, inLanguage: 'es-ES', author: { '@id': author['@id'] }, image: absoluteUrl('og.jpg') };
+  let mainEntity;
+  if (day) {
+    mainEntity = { '@type': 'Photograph', '@id': `${url}#foto`, url, name: title, description,
+      image: { '@type': 'ImageObject', contentUrl: image, width: imageW, height: imageH, caption: imageAlt },
+      dateCreated: formatDayInfo(year, day).isoDate, inLanguage: 'es-ES',
+      author: { '@id': author['@id'] }, isPartOf: { '@id': `${SITE_URL}/${year}#galeria` } };
+  } else if (page === 'proyecto') {
+    mainEntity = { '@type': 'AboutPage', '@id': `${url}#pagina`, url, name: title, description,
+      inLanguage: 'es-ES', about: { '@id': author['@id'] }, isPartOf: { '@id': website['@id'] } };
+  } else {
+    mainEntity = { '@type': 'ImageGallery', '@id': `${SITE_URL}/${year}#galeria`, url, name: title, description,
+      inLanguage: 'es-ES', author: { '@id': author['@id'] }, isPartOf: { '@id': website['@id'] },
+      primaryImageOfPage: { '@type': 'ImageObject', contentUrl: image, width: imageW, height: imageH, caption: imageAlt },
+      numberOfItems: manifest.availableDays.length };
+  }
+  const jsonLd = { '@context': 'https://schema.org', '@graph': [website, author, mainEntity] };
   const boot = {
     year,
     day: day || null,
@@ -955,6 +986,9 @@ async function buildPageMeta(year, day, page = null) {
     `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(description)}" />`,
     `<link rel="canonical" href="${escapeHtml(url)}" />`,
+    `<link rel="alternate" hreflang="es" href="${escapeHtml(url)}" />`,
+    `<link rel="alternate" hreflang="x-default" href="${escapeHtml(url)}" />`,
+    `<meta name="author" content="David" />`,
     `<link rel="alternate" type="application/rss+xml" title="${SITE_NAME}" href="/rss.xml" />`,
     `<meta property="og:site_name" content="${SITE_NAME}" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
@@ -962,10 +996,18 @@ async function buildPageMeta(year, day, page = null) {
     `<meta property="og:type" content="${day ? 'article' : 'website'}" />`,
     `<meta property="og:url" content="${escapeHtml(url)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:secure_url" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:type" content="${imageType}" />`,
     `<meta property="og:image:width" content="${imageW}" />`,
     `<meta property="og:image:height" content="${imageH}" />`,
+    `<meta property="og:image:alt" content="${escapeHtml(imageAlt)}" />`,
     `<meta property="og:locale" content="es_ES" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
+    `<meta name="twitter:image:alt" content="${escapeHtml(imageAlt)}" />`,
+    `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`,
     `<script>window.__365__ = ${JSON.stringify(boot).replace(/</g, '\\u003c')};</script>`
   ];
   return tags.join('\n  ');
@@ -1023,10 +1065,22 @@ async function serveArchive(res, year) {
   <meta name="description" content="Todas las fotos de ${year} en ${SITE_NAME}, día a día." />
   <link rel="canonical" href="${SITE_URL}/archivo/${year}" />
   <link rel="alternate" type="application/rss+xml" title="${SITE_NAME}" href="/rss.xml" />
+  <meta property="og:site_name" content="${SITE_NAME}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="${SITE_URL}/archivo/${year}" />
   <meta property="og:title" content="Archivo ${year} — ${SITE_NAME}" />
-  <meta property="og:image" content="${absoluteUrl('og.png')}" />
-  <link rel="icon" href="/favicon.ico" sizes="any" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta property="og:description" content="Todas las fotos de ${year} en ${SITE_NAME}, día a día." />
+  <meta property="og:locale" content="es_ES" />
+  <meta property="og:image" content="${absoluteUrl('og.jpg')}" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="${OG_ALT}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/css/archivo.css?v=1" />
 </head>
 <body>
@@ -1115,8 +1169,11 @@ function serveRobots(res) {
    -------------------------------------------------------------------------- */
 
 // Solo estos archivos y carpetas son públicos; el resto (.env, .git, data/, server.mjs...) da 404.
-const PUBLIC_FILES = new Set(['favicon.ico', 'favicon.svg', 'og.png']);
-const PUBLIC_DIRS = ['js', 'css', 'images', 'audio', 'fonts'];
+const PUBLIC_FILES = new Set([
+  'favicon.ico', 'og.jpg', 'apple-touch-icon.png', 'browserconfig.xml',
+  'manifest.webmanifest', 'admin.webmanifest', 'sw.js', 'offline.html'
+]);
+const PUBLIC_DIRS = ['js', 'css', 'images', 'audio', 'fonts', 'icons'];
 
 function isPublicPath(relPath) {
   const parts = relPath.split('/');
@@ -1156,7 +1213,8 @@ async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false)
     const ext = path.extname(normalizedTarget).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const base = path.basename(normalizedTarget);
-    const isNoStore = base === 'manifest.json' || base === 'captions.json' || ext === '.html';
+    const isNoStore = base === 'manifest.json' || base === 'captions.json' || ext === '.html'
+      || ext === '.webmanifest' || base === 'sw.js';
     // Lo que lleva ?v= cambia de URL al cambiar, así que puede guardarse mucho tiempo
     const cache = isNoStore
       ? 'no-store'
@@ -1355,6 +1413,19 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/robots.txt') {
       serveRobots(res);
+      return;
+    }
+
+    // Nombres antiguos y los que algunos navegadores piden por su cuenta
+    const legacy = {
+      '/og.png': '/og.jpg',
+      '/favicon.svg': '/icons/icon-512.png',
+      '/apple-touch-icon-precomposed.png': '/apple-touch-icon.png',
+      '/site.webmanifest': '/manifest.webmanifest'
+    };
+    if (legacy[pathname] && (method === 'GET' || method === 'HEAD')) {
+      res.writeHead(301, { Location: legacy[pathname], 'Cache-Control': 'public, max-age=86400' });
+      res.end();
       return;
     }
 
