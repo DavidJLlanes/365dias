@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG } from './config.js?v=26';
+import { GALLERY_CONFIG } from './config.js?v=27';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -55,7 +55,6 @@ export class CalendarView {
 
     this.switchEl = document.getElementById('view-switch');
     this.switchBtns = [...this.switchEl.querySelectorAll('button[data-view]')];
-    this.indicator = this.switchEl.querySelector('.vs-indicator');
     this.root = document.getElementById('calendar');
     this.yearPane = this.root.querySelector('.cal-year');
     this.monthPane = this.root.querySelector('.cal-month');
@@ -67,7 +66,6 @@ export class CalendarView {
     this.monthNext = this.monthPane.querySelector('.cal-m-next');
 
     this.bind();
-    requestAnimationFrame(() => this.moveIndicator(false));
   }
 
   bind() {
@@ -124,38 +122,20 @@ export class CalendarView {
       startX = null;
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) this.stepMonth(dx < 0 ? 1 : -1);
     }, { passive: true });
-
-    window.addEventListener('resize', () => this.moveIndicator(false));
-    document.fonts?.ready?.then(() => this.moveIndicator(false));
-    // Si la fuente llega tarde o cambia el tamaño de una palabra, la línea se vuelve a medir
-    if ('ResizeObserver' in window) {
-      const ro = new ResizeObserver(() => this.moveIndicator(false));
-      for (const b of this.switchBtns) ro.observe(b.querySelector('span') || b);
-    }
-    document.fonts?.addEventListener?.('loadingdone', () => this.moveIndicator(false));
   }
 
-  /** Línea fina bajo la opción activa: solo transform, se desliza entre opciones. */
-  moveIndicator(animated = true) {
-    const active = this.switchBtns.find((b) => b.dataset.view === this.view);
-    if (!active || !this.indicator) return;
-    const label = active.querySelector('span') || active;
-    const host = this.switchEl.getBoundingClientRect();
-    const r = label.getBoundingClientRect();
-    if (!r.width) return;
-    this.indicator.style.transition = animated ? '' : 'none';
-    this.indicator.style.transform = `translateX(${(r.left - host.left).toFixed(2)}px) scaleX(${r.width.toFixed(2)})`;
-    if (!animated) {
-      void this.indicator.offsetWidth;
-      this.indicator.style.transition = '';
-    }
+  /** Sentido del cambio, para que la línea pase de una palabra a otra hacia ese lado. */
+  setIndicatorDirection(prev, next) {
+    const order = this.switchBtns.map((b) => b.dataset.view);
+    const forward = order.indexOf(next) > order.indexOf(prev);
+    this.switchEl.style.setProperty('--vs-out', forward ? 'right' : 'left');
+    this.switchEl.style.setProperty('--vs-in', forward ? 'left' : 'right');
   }
 
   /** Muestra u oculta el selector (solo dentro de la sala, no en la portada). */
   setSwitchVisible(visible) {
     this.switchEl.classList.toggle('is-visible', visible);
     this.switchEl.inert = !visible;
-    if (visible) requestAnimationFrame(() => this.moveIndicator(false));
   }
 
   isOpen() {
@@ -176,7 +156,7 @@ export class CalendarView {
       b.setAttribute('aria-pressed', String(on));
       b.classList.toggle('is-active', on);
     }
-    this.moveIndicator(true);
+    this.setIndicatorDirection(prev, next);
 
     if (next === 'sala') {
       this.close();

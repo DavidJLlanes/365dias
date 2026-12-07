@@ -59,9 +59,32 @@
 }
 
 #view-switch button span {
+  position: relative;
   display: inline-block;
-  /* compensa el espaciado final para que la línea quede centrada bajo el texto */
+  /* compensa el espaciado final para que el texto quede centrado */
   margin-right: -0.22em;
+}
+
+/* Línea de la opción activa: va pegada a cada palabra, de la primera a la última letra
+   (sin el espaciado final), así que siempre mide la palabra exacta con cualquier fuente.
+   Al cambiar, la anterior se recoge hacia la nueva y la nueva crece desde ese lado. */
+#view-switch button span::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0.22em;
+  bottom: -6px;
+  height: 1px;
+  background: #ffffff;
+  transform: scaleX(0);
+  transform-origin: var(--vs-out, right) 50%;
+  transition: transform 0.42s var(--cal-ease);
+}
+
+#view-switch button.is-active span::after {
+  transform: scaleX(1);
+  transform-origin: var(--vs-in, left) 50%;
+  transition: transform 0.6s var(--cal-ease) 0.12s;
 }
 
 #view-switch button:hover,
@@ -72,19 +95,6 @@
 
 #view-switch button.is-active {
   opacity: 1;
-}
-
-#view-switch .vs-indicator {
-  position: absolute;
-  left: 0;
-  bottom: 6px;
-  width: 1px;
-  height: 1px;
-  background: #ffffff;
-  transform-origin: 0 50%;
-  transform: scaleX(0);
-  will-change: transform;
-  transition: transform 0.6s var(--cal-ease);
 }
 
 /* ---------- Capa del calendario ---------- */
@@ -538,7 +548,7 @@ body.cal-open #audio-toggle {
 
 @media (prefers-reduced-motion: reduce) {
   #view-switch,
-  #view-switch .vs-indicator,
+  #view-switch button span::after,
   .cal-m-tile,
   .cal-m-tile img {
     transition-duration: 0.01ms !important;
