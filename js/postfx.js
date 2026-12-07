@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { GALLERY_CONFIG } from './config.js?v=28';
+import { GALLERY_CONFIG } from './config.js?v=30';
 
 /**
  * Postproceso de la sala: brillo suave de las luces, desenfoque del fondo alrededor

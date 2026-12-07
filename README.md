@@ -53,3 +53,11 @@ El servidor cuenta las visitas de la galería y las fotos más vistas en `data/s
 - En el VPS, `scripts/backup-fotos.sh` hace una copia diaria con fecha y guarda 14 días. Para programarla: `crontab -e` y añadir
   `0 4 * * * /var/www/365fotos.es/scripts/backup-fotos.sh >> /var/log/365fotos-backup.log 2>&1`.
   Con `BACKUP_REMOTE=usuario@servidor:/ruta` además la copia sale del VPS.
+
+## Publicación programada
+
+En el estudio de `/admin`, el bloque «Publicación» decide cuándo sale cada foto: «Al guardar» o «Programada» con fecha y hora. Un día que aún no ha llegado se programa solo para su fecha a la hora elegida la última vez (09:00 por defecto). Hasta su hora, la foto, su miniatura y su texto no aparecen en la galería, el archivo, el RSS ni el sitemap, y su archivo da 404; el servidor la publica solo en cuanto llega la hora. La programación se guarda en `data/schedule.json` y el filtro «Programadas» las lista.
+
+## El Proyecto e información legal
+
+En la portada, «El Proyecto» abre `/proyecto` (retrato y texto del autor); al final, «Aviso legal · Privacidad · Cookies» abre la información legal en un modal. El texto y el retrato se cambian al final de `/admin` (`data/proyecto.json` e `images/proyecto.webp`; sin retrato subido se usa `images/proyecto-retrato.webp`).

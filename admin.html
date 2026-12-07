@@ -8,7 +8,7 @@
   <title>Admin — 365Fotos.es</title>
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/admin.css?v=3" />
+  <link rel="stylesheet" href="/css/admin.css?v=5" />
 </head>
 <body>
   <header class="admin-topbar">
@@ -127,6 +127,22 @@
             <div id="resolution-note" class="resolution-note" hidden></div>
           </div>
 
+          <div id="publish-block" class="control-block publish-block">
+            <div class="control-header">
+              <label for="publish-mode">Publicación</label>
+              <span id="publish-state" class="control-value"></span>
+            </div>
+            <div class="publish-row">
+              <select id="publish-mode" class="day-select" aria-label="Cuándo se publica">
+                <option value="now">Al guardar</option>
+                <option value="schedule">Programada</option>
+              </select>
+              <input id="publish-at" class="day-select publish-at" type="datetime-local" aria-label="Fecha y hora de publicación" />
+            </div>
+            <p class="publish-note">Las fotos programadas no se ven en la web hasta su hora.</p>
+            <button id="publish-save-btn" class="btn btn-secondary btn-sm" type="button" hidden>Guardar programación</button>
+          </div>
+
           <div class="sidebar-actions">
             <button id="replace-file-btn" class="btn btn-ghost" type="button" hidden>Elegir otra foto</button>
             <button id="upload-btn" class="btn btn-primary btn-block" type="button" disabled>
@@ -178,6 +194,7 @@
               <option value="all">Todos los estados</option>
               <option value="uploaded">Con foto</option>
               <option value="empty">Vacíos</option>
+              <option value="scheduled">Programadas</option>
             </select>
           </div>
 
@@ -192,6 +209,32 @@
       </div>
 
       <div id="days-grid" class="days-grid"></div>
+    </section>
+
+    <!-- El Proyecto: retrato y texto de la página pública /proyecto -->
+    <section class="proyecto-section" aria-label="El Proyecto">
+      <div class="proyecto-head">
+        <h2 class="insights-title">El Proyecto</h2>
+        <a class="btn btn-ghost btn-sm" href="/proyecto" target="_blank" rel="noopener">Ver página ↗</a>
+      </div>
+      <div class="proyecto-body">
+        <div class="proyecto-photo">
+          <div class="proyecto-photo-frame">
+            <img id="proyecto-photo-img" alt="Retrato de El Proyecto" hidden />
+            <span id="proyecto-photo-empty" class="proyecto-photo-empty">Sin retrato</span>
+          </div>
+          <div class="proyecto-photo-actions">
+            <button id="proyecto-photo-btn" class="btn btn-secondary btn-sm" type="button">Subir retrato</button>
+            <button id="proyecto-photo-del" class="btn btn-ghost btn-sm" type="button" hidden>Quitar</button>
+          </div>
+          <input id="proyecto-photo-input" type="file" accept="image/*" hidden />
+        </div>
+        <div class="proyecto-text">
+          <textarea id="proyecto-text-input" class="caption-input proyecto-text-input" rows="10" maxlength="4000" aria-label="Texto de El Proyecto"></textarea>
+          <p class="insights-note">Separa los párrafos con una línea en blanco.</p>
+          <button id="proyecto-text-save" class="btn btn-secondary btn-sm" type="button" disabled>Guardar texto</button>
+        </div>
+      </div>
     </section>
 
     <!-- Visitas y copia de seguridad -->
@@ -217,6 +260,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=3"></script>
+  <script type="module" src="/js/admin.js?v=5"></script>
 </body>
 </html>

@@ -951,3 +951,127 @@ select {
     padding: 18px 12px;
   }
 }
+
+/* Publicación programada */
+.publish-row {
+  display: flex;
+  gap: 8px;
+}
+
+.publish-row select {
+  flex: 0 0 auto;
+}
+
+.publish-at {
+  flex: 1;
+  min-width: 0;
+  color-scheme: dark;
+}
+
+.publish-at:disabled {
+  opacity: 0.4;
+}
+
+.publish-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.publish-block button[hidden] {
+  display: none;
+}
+
+.status-badge.is-scheduled,
+.day-card-size.is-scheduled {
+  color: var(--gold);
+}
+
+.status-badge.is-scheduled {
+  background: rgba(214, 182, 111, 0.12);
+  border: 1px solid rgba(214, 182, 111, 0.35);
+}
+
+.day-card.is-scheduled .day-card-frame img {
+  opacity: 0.55;
+}
+
+/* El Proyecto */
+.proyecto-section {
+  padding: 40px 0 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.proyecto-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.proyecto-body {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 32px;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .proyecto-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.proyecto-photo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.proyecto-photo-frame {
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.proyecto-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+
+.proyecto-photo-frame img[hidden],
+.proyecto-photo-actions [hidden] {
+  display: none;
+}
+
+.proyecto-photo-empty {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.proyecto-photo-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.proyecto-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.proyecto-text-input {
+  min-height: 220px;
+}

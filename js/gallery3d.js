@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=28';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=28';
-import { createGallerySpotlights } from './spotlights.js?v=28';
-import { createGalleryCeiling } from './ceiling.js?v=28';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=28';
-import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=28';
-import { PostFX, postFxEnabled } from './postfx.js?v=28';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=30';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=30';
+import { createGallerySpotlights } from './spotlights.js?v=30';
+import { createGalleryCeiling } from './ceiling.js?v=30';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=30';
+import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=30';
+import { PostFX, postFxEnabled } from './postfx.js?v=30';
 
 const TWO_PI = Math.PI * 2;
 
@@ -1154,7 +1154,12 @@ export class Gallery3D {
   pickPainting() {
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const hits = this.raycaster.intersectObjects(this.paintingMeshes, false);
-    if (hits.length > 0 && hits[0].distance < 48) {
+    if (hits.length === 0) return null;
+    // En la sala solo se abren los cuadros cercanos: los lejanos hay que ir a verlos
+    const maxDist = this.mode === 'gallery'
+      ? this.getResponsiveWallDistance() + (GALLERY_CONFIG.clickReach ?? 5.5)
+      : 48;
+    if (hits[0].distance < maxDist) {
       return hits[0].object.userData.dayIndex;
     }
     return null;

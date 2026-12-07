@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=28';
+import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=30';
 
 const OUT_W = GALLERY_CONFIG.photoExportWidth || 1000;
 const OUT_H = GALLERY_CONFIG.photoExportHeight || 1430;
@@ -43,6 +43,7 @@ class AdminApp {
     this.bindEvents();
     this.loadPhotos(true).then(() => this.backfillVariants());
     this.loadStats();
+    this.loadProyecto();
   }
 
   readYearFromUrl() {
@@ -113,6 +114,19 @@ class AdminApp {
     this.stat7El = document.getElementById('stat-7');
     this.stat30El = document.getElementById('stat-30');
     this.statTopEl = document.getElementById('stat-top');
+
+    this.publishModeEl = document.getElementById('publish-mode');
+    this.publishAtEl = document.getElementById('publish-at');
+    this.publishStateEl = document.getElementById('publish-state');
+    this.publishSaveBtn = document.getElementById('publish-save-btn');
+
+    this.proyectoImgEl = document.getElementById('proyecto-photo-img');
+    this.proyectoEmptyEl = document.getElementById('proyecto-photo-empty');
+    this.proyectoPhotoBtn = document.getElementById('proyecto-photo-btn');
+    this.proyectoPhotoDelBtn = document.getElementById('proyecto-photo-del');
+    this.proyectoPhotoInput = document.getElementById('proyecto-photo-input');
+    this.proyectoTextEl = document.getElementById('proyecto-text-input');
+    this.proyectoSaveBtn = document.getElementById('proyecto-text-save');
 
     // Mostrar cuadrícula activa por defecto cuando haya imagen
     this.cropGridEl.classList.add('is-visible');
@@ -299,6 +313,35 @@ class AdminApp {
     });
 
     this.captionSaveBtn.addEventListener('click', () => this.saveCaption());
+
+    // Publicación programada
+    const onPublishChange = () => {
+      if (this.publishModeEl.value === 'schedule' && !this.publishAtEl.value) {
+        this.publishAtEl.value = this.defaultPublishValue(this.selectedDay);
+      }
+      if (this.publishModeEl.value === 'schedule' && this.publishAtEl.value) {
+        // La hora elegida se recuerda para las siguientes fotos
+        const hhmm = this.publishAtEl.value.slice(11, 16);
+        if (/^\d{2}:\d{2}$/.test(hhmm)) localStorage.setItem('365-publish-time', hhmm);
+      }
+      this.syncPublishControls(true);
+    };
+    this.publishModeEl.addEventListener('change', onPublishChange);
+    this.publishAtEl.addEventListener('change', onPublishChange);
+    this.publishSaveBtn.addEventListener('click', () => this.saveSchedule());
+
+    // El Proyecto
+    this.proyectoPhotoBtn.addEventListener('click', () => this.proyectoPhotoInput.click());
+    this.proyectoPhotoInput.addEventListener('change', () => {
+      const file = this.proyectoPhotoInput.files?.[0];
+      this.proyectoPhotoInput.value = '';
+      if (file) this.uploadProyectoPhoto(file);
+    });
+    this.proyectoPhotoDelBtn.addEventListener('click', () => this.deleteProyectoPhoto());
+    this.proyectoTextEl.addEventListener('input', () => {
+      this.proyectoSaveBtn.disabled = false;
+    });
+    this.proyectoSaveBtn.addEventListener('click', () => this.saveProyectoText());
 
     this.deletePhotoBtn.addEventListener('click', () => {
       const day = this.selectedDay;
@@ -572,9 +615,17 @@ class AdminApp {
     this.captionCountEl.textContent = `${[...(info.caption || '')].length} / 280`;
     this.captionSaveBtn.disabled = true;
 
-    if (info.hasPhoto) {
+    this.resetPublishControls(info);
+
+    if (info.hasPhoto && info.publishAt) {
+      this.selectedDayStatusEl.textContent = `Programada · ${this.formatPublishAt(info.publishAt)}`;
+      this.selectedDayStatusEl.className = 'status-badge is-scheduled';
+    } else if (info.hasPhoto) {
       this.selectedDayStatusEl.textContent = 'Con foto subida';
       this.selectedDayStatusEl.className = 'status-badge is-filled';
+    }
+
+    if (info.hasPhoto) {
       this.uploadBtn.textContent = `Actualizar foto del ${info.dayLabel} · ${info.dateLabel}`;
       this.dropTitleEl.textContent = 'Cambiar foto de este marco';
       this.existingBgImgEl.src = info.url;
@@ -631,6 +682,8 @@ class AdminApp {
   }
 
   setLoadedSource(img, width, height) {
+    // Con una foto nueva, la programación se guarda junto con ella
+    this.publishSaveBtn.hidden = true;
     if (this.sourceImage && typeof this.sourceImage.close === 'function') {
       this.sourceImage.close();
     }
@@ -847,7 +900,9 @@ class AdminApp {
       const blob = await this.generateWebpBlob();
       if (!blob) throw new Error('No se pudo generar la imagen WebP.');
 
-      const res = await fetch(this.apiUrl(`/api/admin/photos/${targetDay}`), {
+      const publishAt = this.getPublishAt();
+      const uploadUrl = this.apiUrl(`/api/admin/photos/${targetDay}`) + (publishAt ? `&publishAt=${publishAt}` : '');
+      const res = await fetch(uploadUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'image/webp'
@@ -880,7 +935,12 @@ class AdminApp {
         this.selectDay(targetDay);
       }
 
-      this.showToast(`Día ${targetDay} guardado (${kb} KB WebP)`, 'ok');
+      this.showToast(
+        result.publishAt
+          ? `Día ${targetDay} programado · ${this.formatPublishAt(result.publishAt)}`
+          : `Día ${targetDay} guardado (${kb} KB WebP)`,
+        'ok'
+      );
     } catch (err) {
       this.uploadBtn.disabled = false;
       this.uploadBtn.textContent = prevLabel;
@@ -913,6 +973,7 @@ class AdminApp {
       if (monthVal !== 'all' && p.monthIndex !== Number(monthVal)) return false;
       if (statusVal === 'uploaded' && !p.hasPhoto) return false;
       if (statusVal === 'empty' && p.hasPhoto) return false;
+      if (statusVal === 'scheduled' && !p.publishAt) return false;
       if (query) {
         const hay = `${p.day} ${p.dayLabel} ${p.dateLabel} ${p.isoDate}`.toLowerCase();
         if (!hay.includes(query)) return false;
@@ -924,7 +985,7 @@ class AdminApp {
 
     for (const p of filtered) {
       const card = document.createElement('article');
-      card.className = 'day-card';
+      card.className = p.publishAt ? 'day-card is-scheduled' : 'day-card';
       card.dataset.day = String(p.day);
       if (p.day === this.selectedDay) card.classList.add('is-selected');
 
@@ -956,7 +1017,13 @@ class AdminApp {
       labelEl.textContent = p.fullLabel;
       const sizeEl = document.createElement('span');
       sizeEl.className = 'day-card-size';
-      sizeEl.textContent = p.hasPhoto && p.sizeBytes ? `${Math.round(p.sizeBytes / 1024)} KB` : 'Vacío';
+      sizeEl.textContent = p.publishAt
+        ? this.formatPublishAt(p.publishAt)
+        : (p.hasPhoto && p.sizeBytes ? `${Math.round(p.sizeBytes / 1024)} KB` : 'Vacío');
+      if (p.publishAt) {
+        sizeEl.classList.add('is-scheduled');
+        sizeEl.title = 'Programada';
+      }
       meta.append(labelEl, sizeEl);
 
       const actions = document.createElement('div');
@@ -1008,6 +1075,170 @@ class AdminApp {
     this.studioSectionEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (openPickerDirectly) {
       this.photoFileInputEl.click();
+    }
+  }
+
+  /* ---------- Publicación programada ---------- */
+
+  /** Fecha del día en el año, a la hora de publicación recordada (09:00 por defecto), para datetime-local. */
+  defaultPublishValue(day) {
+    const date = new Date(Date.UTC(this.year, 0, day));
+    const hhmm = localStorage.getItem('365-publish-time') || '09:00';
+    const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(date.getUTCDate()).padStart(2, '0');
+    return `${this.year}-${mm}-${dd}T${hhmm}`;
+  }
+
+  toLocalInputValue(ms) {
+    const d = new Date(ms);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  formatPublishAt(ms) {
+    const d = new Date(ms);
+    const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getDate()} ${months[d.getMonth()]} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  /** Programada y con fecha futura → ms; si no, null (se publica al guardar). */
+  getPublishAt() {
+    if (this.publishModeEl.value !== 'schedule' || !this.publishAtEl.value) return null;
+    const t = new Date(this.publishAtEl.value).getTime();
+    return Number.isFinite(t) && t > Date.now() ? t : null;
+  }
+
+  resetPublishControls(info) {
+    if (info.publishAt) {
+      this.publishModeEl.value = 'schedule';
+      this.publishAtEl.value = this.toLocalInputValue(info.publishAt);
+    } else {
+      // Un día que aún no ha llegado se programa solo para su fecha; los pasados se publican al guardar
+      const def = this.defaultPublishValue(info.day);
+      const isFuture = new Date(def).getTime() > Date.now();
+      this.publishModeEl.value = !info.hasPhoto && isFuture ? 'schedule' : 'now';
+      this.publishAtEl.value = isFuture ? def : '';
+    }
+    this.publishSnapshot = `${this.publishModeEl.value}|${this.publishAtEl.value}`;
+    this.syncPublishControls(false);
+  }
+
+  syncPublishControls(changed) {
+    const info = this.getSelectedPhotoInfo();
+    const scheduled = this.publishModeEl.value === 'schedule';
+    this.publishAtEl.disabled = !scheduled;
+    const t = scheduled && this.publishAtEl.value ? new Date(this.publishAtEl.value).getTime() : null;
+    const past = t !== null && t <= Date.now();
+    this.publishStateEl.textContent = !scheduled ? 'Inmediata' : past ? 'Hora ya pasada' : t ? this.formatPublishAt(t) : '';
+    // Con foto ya subida y sin foto nueva en el recortador, la programación se guarda aparte
+    const dirty = changed && `${this.publishModeEl.value}|${this.publishAtEl.value}` !== this.publishSnapshot;
+    this.publishSaveBtn.hidden = !(info?.hasPhoto && !this.sourceImage && dirty);
+  }
+
+  async saveSchedule() {
+    const day = this.selectedDay;
+    const publishAt = this.getPublishAt();
+    this.publishSaveBtn.disabled = true;
+    try {
+      const res = await fetch(this.apiUrl(`/api/admin/photos/${day}/schedule`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publishAt })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo programar');
+      await this.loadPhotos(false);
+      this.showToast(data.publishAt ? `Día ${day} programado · ${this.formatPublishAt(data.publishAt)}` : `Día ${day} publicado`, 'ok');
+    } catch (err) {
+      this.showToast(err.message || 'Error al programar', 'error');
+    } finally {
+      this.publishSaveBtn.disabled = false;
+    }
+  }
+
+  /* ---------- El Proyecto ---------- */
+
+  renderProyecto(data) {
+    if (!data) return;
+    if (data.photo) {
+      this.proyectoImgEl.src = data.photo;
+      this.proyectoImgEl.hidden = false;
+      this.proyectoEmptyEl.hidden = true;
+    } else {
+      this.proyectoImgEl.hidden = true;
+      this.proyectoEmptyEl.hidden = false;
+    }
+    // Solo se puede quitar el retrato subido desde aquí (el de serie vuelve a verse)
+    this.proyectoPhotoDelBtn.hidden = !(data.photo && data.photo.startsWith('/images/proyecto.webp'));
+    this.proyectoTextEl.value = data.text || '';
+    this.proyectoSaveBtn.disabled = true;
+  }
+
+  async loadProyecto() {
+    try {
+      const res = await fetch('/api/proyecto', { cache: 'no-store' });
+      if (res.ok) this.renderProyecto(await res.json());
+    } catch {
+      // Sin conexión: se intenta la próxima vez
+    }
+  }
+
+  async saveProyectoText() {
+    this.proyectoSaveBtn.disabled = true;
+    try {
+      const res = await fetch('/api/admin/proyecto', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: this.proyectoTextEl.value })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+      this.renderProyecto(data);
+      this.showToast('Texto de El Proyecto guardado', 'ok');
+    } catch (err) {
+      this.proyectoSaveBtn.disabled = false;
+      this.showToast(err.message || 'Error al guardar el texto', 'error');
+    }
+  }
+
+  async uploadProyectoPhoto(file) {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      // Lado mayor a 1200 px como mucho, en WebP
+      const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.88));
+      if (!blob) throw new Error('No se pudo preparar el retrato.');
+      const res = await fetch('/api/admin/proyecto/foto', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'image/webp' },
+        body: blob
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo subir el retrato');
+      this.renderProyecto(data);
+      this.showToast('Retrato actualizado', 'ok');
+    } catch (err) {
+      this.showToast(err.message || 'Error al subir el retrato', 'error');
+    }
+  }
+
+  async deleteProyectoPhoto() {
+    try {
+      const res = await fetch('/api/admin/proyecto/foto', { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo quitar');
+      this.renderProyecto(data);
+      this.showToast('Retrato quitado', 'ok');
+    } catch (err) {
+      this.showToast(err.message || 'Error al quitar el retrato', 'error');
     }
   }
 

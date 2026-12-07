@@ -8,6 +8,7 @@ node_modules/
 # Generado por server.mjs en el servidor (no se versiona)
 data/
 images/*.webp
+!images/proyecto-retrato.webp
 images/*.jpg
 images/*.jpeg
 images/*.png

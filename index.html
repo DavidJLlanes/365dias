@@ -18,10 +18,11 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/cormorant-garamond-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/css/styles.css?v=28" />
-  <link rel="stylesheet" href="/css/calendar.css?v=28" />
-  <link rel="stylesheet" href="/css/viewer.css?v=28" />
-  <link rel="stylesheet" href="/css/premium.css?v=28" />
+  <link rel="stylesheet" href="/css/styles.css?v=30" />
+  <link rel="stylesheet" href="/css/calendar.css?v=30" />
+  <link rel="stylesheet" href="/css/viewer.css?v=30" />
+  <link rel="stylesheet" href="/css/premium.css?v=30" />
+  <link rel="stylesheet" href="/css/proyecto.css?v=30" />
 
   <script type="importmap">
     {
@@ -81,7 +82,80 @@
       </button>
       <nav id="intro-years" class="intro-years" aria-label="Años" hidden></nav>
     </div>
+    <a id="intro-project-link" class="intro-project-link" href="/proyecto">El Proyecto</a>
   </section>
+
+  <!-- El Proyecto: retrato y texto del autor -->
+  <section id="proyecto" class="pj" role="dialog" aria-modal="true" aria-labelledby="pj-name" aria-hidden="true" hidden inert>
+    <div class="pj-scroll">
+      <article class="pj-inner">
+        <p class="pj-eyebrow pj-reveal">El Proyecto</p>
+        <figure class="pj-portrait pj-reveal" hidden>
+          <img alt="Retrato de David" decoding="async" draggable="false" />
+        </figure>
+        <h1 id="pj-name" class="pj-name pj-reveal">David</h1>
+        <p class="pj-role pj-reveal">Fotógrafo · León</p>
+        <span class="pj-rule pj-reveal" aria-hidden="true"></span>
+        <div class="pj-text pj-reveal"></div>
+      </article>
+      <footer class="pj-foot pj-reveal">
+        <button class="pj-legal-link" type="button">Aviso legal · Privacidad · Cookies</button>
+      </footer>
+    </div>
+    <button class="pj-close" type="button" aria-label="Cerrar El Proyecto">
+      <span class="pj-close-line"></span>
+      <span class="pj-close-line"></span>
+    </button>
+  </section>
+
+  <!-- Información legal: aviso legal, privacidad y cookies en un solo modal -->
+  <div id="legal" class="lg" role="dialog" aria-modal="true" aria-labelledby="lg-title" aria-hidden="true" hidden inert>
+    <div class="lg-backdrop"></div>
+    <div class="lg-panel">
+      <div class="lg-scroll">
+        <p class="lg-eyebrow">365Fotos.es</p>
+        <h2 id="lg-title" class="lg-title">Información legal</h2>
+
+        <section class="lg-sec">
+          <h3>Aviso legal</h3>
+          <p>365Fotos.es es un proyecto personal de fotografía, sin actividad comercial.</p>
+          <dl class="lg-data">
+            <div><dt>Titular</dt><dd>David</dd></div>
+            <div><dt>Ubicación</dt><dd>León</dd></div>
+          </dl>
+        </section>
+
+        <section class="lg-sec">
+          <h3>Propiedad intelectual</h3>
+          <p>Todas las fotografías y textos de este sitio son obra de su autor y están protegidos por la legislación de propiedad intelectual. No se permite su reproducción, distribución, comunicación pública ni transformación, total o parcial, sin autorización expresa.</p>
+          <p>Compartir el enlace a cualquier foto está permitido, y es bienvenido.</p>
+        </section>
+
+        <section class="lg-sec">
+          <h3>Privacidad</h3>
+          <p>Este sitio no tiene formularios, registros ni cuentas de usuario, y no recoge datos personales de quienes lo visitan.</p>
+          <p>Para saber qué fotos interesan más, el servidor lleva un recuento anónimo de visitas por día y por foto, sin direcciones IP ni identificadores.</p>
+          <p>Como cualquier servidor web, el alojamiento puede registrar de forma técnica y temporal la dirección IP y el navegador, solo para la seguridad y el buen funcionamiento del sitio. Para mostrar la sala en 3D, el navegador descarga además algunas librerías de código abierto desde jsDelivr, que recibe la dirección IP para poder entregarlas. Ninguno de estos datos se usa para identificar a nadie ni se cede a terceros.</p>
+        </section>
+
+        <section class="lg-sec">
+          <h3>Cookies</h3>
+          <p>Este sitio no utiliza cookies ni tecnologías parecidas de seguimiento, publicidad o analítica, propias ni de terceros. Por eso no hay ningún aviso que aceptar.</p>
+        </section>
+
+        <section class="lg-sec">
+          <h3>Responsabilidad</h3>
+          <p>El autor no se hace responsable del uso que terceros hagan de estos contenidos ni de los sitios externos que puedan enlazarlos. Este aviso se rige por la legislación española.</p>
+        </section>
+
+        <p class="lg-updated">Actualizado en diciembre de 2026</p>
+      </div>
+    </div>
+    <button class="pj-close lg-close" type="button" aria-label="Cerrar información legal">
+      <span class="pj-close-line"></span>
+      <span class="pj-close-line"></span>
+    </button>
+  </div>
 
   <!-- Minimapa circular superior derecho -->
   <button id="minimap" type="button" aria-label="Abrir vista cenital del año completo">
@@ -277,6 +351,6 @@
     <div class="cursor-dot"><i></i></div>
   </div>
 
-  <script type="module" src="/js/main.js?v=28"></script>
+  <script type="module" src="/js/main.js?v=30"></script>
 </body>
 </html>
