@@ -36,7 +36,7 @@ const MAX_CAPTION_CHARS = 280;
 const MAX_PROYECTO_CHARS = 4000;
 const DEFAULT_PROYECTO_TEXT = [
   'Llevo más de quince años mirando el mundo a través de una cámara.',
-  'Lo que empezó como una curiosidad se convirtió, con el tiempo, en una forma de estar: más atenta, más lenta, pendiente de la luz y de aquello que casi nadie se detiene a mirar.',
+  'Empecé por curiosidad y, con el tiempo, la fotografía me hizo más atento y más paciente, pendiente de la luz y de aquello que casi nadie se detiene a mirar.',
   '365Fotos nace de una idea sencilla: una fotografía cada día, durante un año entero. Cada imagen se cuelga en esta sala el día que le corresponde, hasta cerrar el círculo.',
   'No es un archivo ni un catálogo. Es un diario hecho de luz.'
 ].join('\n\n');

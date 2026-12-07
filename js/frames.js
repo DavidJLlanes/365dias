@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG } from './config.js?v=30';
+import { GALLERY_CONFIG } from './config.js?v=31';
 
 /**
  * Marco de museo de 365Fotos.es
