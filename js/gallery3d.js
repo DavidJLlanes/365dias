@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=24';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=24';
-import { createGallerySpotlights } from './spotlights.js?v=24';
-import { createGalleryCeiling } from './ceiling.js?v=24';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=24';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=25';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=25';
+import { createGallerySpotlights } from './spotlights.js?v=25';
+import { createGalleryCeiling } from './ceiling.js?v=25';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=25';
 
 const TWO_PI = Math.PI * 2;
 

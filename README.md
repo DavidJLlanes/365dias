@@ -27,15 +27,15 @@ Configura `audio/manifest.json` (`"useExternalFiles": true` y ruta del MP3 como 
 
 ## Años
 
-Cada año tiene su propia sala. Las fotos de 2026 están en `images/`; las de los años siguientes, en `images/AAAA/` (por ejemplo `images/2027/0001.webp`). En `/admin` aparece un selector de año en cuanto hay más de uno, y el año en curso se abre por defecto. La portada muestra los años con fotos y entra en el más reciente.
+Cada año tiene su propia sala. Las fotos de 2027 (el primer año) están en `images/`; las de los años siguientes, en `images/AAAA/` (por ejemplo `images/2028/0001.webp`). En `/admin` aparece un selector de año en cuanto hay más de uno, y el año en curso se abre por defecto. La portada muestra los años con fotos y entra en el más reciente.
 
 ## Enlaces, archivo y RSS
 
-- `/2026/123` abre la galería directamente en esa foto. El servidor rellena el título, la descripción y la imagen para que el enlace se vea bien al compartirlo (WhatsApp, redes, iMessage…).
+- `/2027/123` abre la galería directamente en esa foto. El servidor rellena el título, la descripción y la imagen para que el enlace se vea bien al compartirlo (WhatsApp, redes, iMessage…).
 - `/archivo` (y `/archivo/2027`) es una cuadrícula sencilla por meses, útil para buscadores y móviles sin WebGL.
 - `/rss.xml` publica las últimas 30 fotos. También hay `/sitemap.xml` y `/robots.txt`.
 - Define `SITE_URL` si el dominio no es `https://365fotos.es`.
-- nginx debe pasar todas las rutas a Node (no solo `/`), para que funcionen `/2026/123`, `/archivo` y `/rss.xml`.
+- nginx debe pasar todas las rutas a Node (no solo `/`), para que funcionen `/2027/123`, `/archivo` y `/rss.xml`.
 
 ## Miniaturas, textos y borrado (`/admin`)
 

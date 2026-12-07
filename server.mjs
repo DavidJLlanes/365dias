@@ -24,8 +24,8 @@ const ADMIN_LOCKED = !ADMIN_PASSWORD && (IS_PRODUCTION || !IS_LOOPBACK_HOST);
 const SITE_NAME = '365Fotos.es';
 const SITE_URL = (process.env.SITE_URL || 'https://365fotos.es').replace(/\/+$/, '');
 const TIME_ZONE = process.env.TZ_SITE || 'Europe/Madrid';
-// 2026 es el primer año: sus fotos viven en images/. Los siguientes, en images/AAAA/.
-const BASE_YEAR = 2026;
+// 2027 es el primer año: sus fotos viven en images/. Los siguientes, en images/AAAA/.
+const BASE_YEAR = 2027;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_VARIANT_BYTES = 2 * 1024 * 1024;
 const MAX_CAPTION_CHARS = 280;
@@ -137,7 +137,7 @@ function yearsOnDisk() {
   return years;
 }
 
-/** Años que el panel puede gestionar: desde 2026 hasta el año en curso (o el último con fotos). */
+/** Años que el panel puede gestionar: desde 2027 hasta el año en curso (o el último con fotos). */
 function adminYears() {
   const last = Math.max(BASE_YEAR, todayParts().year, ...yearsOnDisk());
   const years = [];
@@ -253,7 +253,7 @@ async function getManifest(year) {
   return manifests.get(year);
 }
 
-/** Años con fotos que se muestran al público (2026 siempre). */
+/** Años con fotos que se muestran al público (el primero siempre). */
 async function publicYears() {
   const years = [];
   for (const y of adminYears()) {
@@ -1021,6 +1021,12 @@ const server = http.createServer(async (req, res) => {
     if (pageMatch) {
       const year = Number.parseInt(pageMatch[1], 10);
       const day = pageMatch[2] ? Number.parseInt(pageMatch[2], 10) : null;
+      // Enlaces antiguos con un año anterior al primero (p. ej. /2026/13) van al primer año
+      if (year >= 2000 && year < BASE_YEAR) {
+        res.writeHead(301, { Location: day ? `/${BASE_YEAR}/${day}` : `/${BASE_YEAR}` });
+        res.end();
+        return;
+      }
       if (!isKnownYear(year) || (day !== null && !isValidDay(year, day))) {
         notFound(res);
         return;
