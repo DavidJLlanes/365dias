@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=18';
+import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=19';
 
 /**
  * Controlador del anillo punteado del loader y de los elementos HUD de 365Fotos.es
@@ -38,6 +38,9 @@ export class GalleryUI {
     this.dpNextBtn = this.detailUi.querySelector('.dp-nav.next');
     this.dpCloseBtn = this.detailUi.querySelector('.dp-close-btn');
     this.dpCursorEl = this.detailUi.querySelector('.dp-cursor');
+    this.dpCaptionEl = this.detailUi.querySelector('.dp-caption');
+    this.dpShareBtn = this.detailUi.querySelector('.dp-share');
+    this.introYearsEl = document.getElementById('intro-years');
 
     this.topdownUi = document.getElementById('topdown-ui');
     this.tdlTextWrap = document.getElementById('tdl-text-wrap');
@@ -52,8 +55,47 @@ export class GalleryUI {
     this.lastCounterText = '';
     this.topdownPromptShown = false;
 
+    this.isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    if (this.isCoarsePointer && this.controlsGuideEl) {
+      this.controlsGuideEl.innerHTML = '<span class="touch-guide">Desliza para recorrer · Toca una foto</span>';
+    }
+
     this.initCounter('1');
     this.bindEvents();
+  }
+
+  /** Enlaces discretos a cada año en la portada (solo si hay más de uno). */
+  setYears(years = [], currentYear) {
+    if (!this.introYearsEl) return;
+    if (years.length < 2) {
+      this.introYearsEl.hidden = true;
+      return;
+    }
+    this.introYearsEl.innerHTML = '';
+    for (const y of years) {
+      const a = document.createElement('a');
+      a.href = `/${y}`;
+      a.textContent = String(y);
+      if (y === currentYear) a.setAttribute('aria-current', 'page');
+      this.introYearsEl.appendChild(a);
+    }
+    this.introYearsEl.hidden = false;
+  }
+
+  /** Cambia un momento el texto del botón de compartir (p. ej. "Enlace copiado"). */
+  flashShareLabel(text) {
+    if (!this.dpShareBtn) return;
+    clearTimeout(this.shareLabelTimer);
+    this.dpShareBtn.textContent = text;
+    this.shareLabelTimer = setTimeout(() => {
+      this.dpShareBtn.textContent = 'Compartir';
+    }, 1800);
+  }
+
+  setCaption(text) {
+    if (!this.dpCaptionEl) return;
+    this.dpCaptionEl.textContent = text || '';
+    this.dpCaptionEl.hidden = !text;
   }
 
   startStarfieldAnimation() {
@@ -222,6 +264,11 @@ export class GalleryUI {
       this.callbacks.onDetailNext?.();
     });
 
+    this.dpShareBtn?.addEventListener('click', () => {
+      this.audio.playEffect('click');
+      this.callbacks.onShare?.();
+    });
+
     this.dpCloseBtn.addEventListener('click', () => {
       this.audio.playEffect('click');
       this.callbacks.onDetailClose?.();
@@ -331,7 +378,7 @@ export class GalleryUI {
     this.minimapCone.setAttribute('transform', `rotate(${deg.toFixed(1)})`);
   }
 
-  showDetail(dayIndex, isStep = false) {
+  showDetail(dayIndex, isStep = false, caption = '') {
     this.hideControlsGuide();
     const info = formatDayInfo(dayIndex);
 
@@ -341,6 +388,7 @@ export class GalleryUI {
       this.labelSwitchTimer = setTimeout(() => {
         this.dpDayEl.textContent = info.dayLabel;
         this.dpDateEl.textContent = info.dateLabel;
+        this.setCaption(caption);
         this.dpLabelInner.classList.remove('is-switching');
       }, 150);
       return;
@@ -349,6 +397,7 @@ export class GalleryUI {
     this.dpLabelInner.classList.remove('is-switching');
     this.dpDayEl.textContent = info.dayLabel;
     this.dpDateEl.textContent = info.dateLabel;
+    this.setCaption(caption);
     this.detailUi.inert = false;
     this.detailUi.classList.add('is-active');
     this.detailUi.setAttribute('aria-hidden', 'false');

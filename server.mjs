@@ -3,13 +3,16 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = __dirname;
 const IMAGES_DIR = path.join(ROOT_DIR, 'images');
-const MANIFEST_PATH = path.join(IMAGES_DIR, 'manifest.json');
+const DATA_DIR = path.join(ROOT_DIR, 'data');
+const STATS_PATH = path.join(DATA_DIR, 'stats.json');
+const INDEX_PATH = path.join(ROOT_DIR, 'index.html');
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number.parseInt(process.env.PORT || '8080', 10);
@@ -19,14 +22,23 @@ const IS_LOOPBACK_HOST = ['127.0.0.1', '::1', 'localhost'].includes(HOST);
 // Sin contraseña, /admin solo se permite en local (HOST de loopback y fuera de producción).
 const ADMIN_LOCKED = !ADMIN_PASSWORD && (IS_PRODUCTION || !IS_LOOPBACK_HOST);
 const SITE_NAME = '365Fotos.es';
-const TOTAL_DAYS = 365;
-const YEAR = 2026;
+const SITE_URL = (process.env.SITE_URL || 'https://365fotos.es').replace(/\/+$/, '');
+const TIME_ZONE = process.env.TZ_SITE || 'Europe/Madrid';
+// 2026 es el primer año: sus fotos viven en images/. Los siguientes, en images/AAAA/.
+const BASE_YEAR = 2026;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const MAX_VARIANT_BYTES = 2 * 1024 * 1024;
+const MAX_CAPTION_CHARS = 280;
 const SUPPORTED_EXTS = ['.webp', '.jpg', '.jpeg', '.png'];
 const MONTHS_SHORT = [
   'ene', 'feb', 'mar', 'abr', 'may', 'jun',
   'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
 ];
+const MONTHS_LONG = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+];
+const DEFAULT_DESCRIPTION = 'Una fotografía cada día durante un año, colgada en una galería virtual.';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -43,12 +55,33 @@ const MIME_TYPES = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
+  '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8'
 };
 
-function formatDayInfo(dayIndex) {
-  const date = new Date(Date.UTC(YEAR, 0, dayIndex));
+/* --------------------------------------------------------------------------
+   Años, días y rutas
+   -------------------------------------------------------------------------- */
+
+function daysInYear(year) {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365;
+}
+
+function yearDirAbs(year) {
+  return year === BASE_YEAR ? IMAGES_DIR : path.join(IMAGES_DIR, String(year));
+}
+
+function yearDirRel(year) {
+  return year === BASE_YEAR ? 'images' : `images/${year}`;
+}
+
+function pad4(n) {
+  return String(n).padStart(4, '0');
+}
+
+function formatDayInfo(year, dayIndex) {
+  const date = new Date(Date.UTC(year, 0, dayIndex));
   const dayOfMonth = date.getUTCDate();
   const monthIndex = date.getUTCMonth();
   const monthShort = MONTHS_SHORT[monthIndex];
@@ -57,82 +90,191 @@ function formatDayInfo(dayIndex) {
   return {
     dayNumber: dayIndex,
     monthIndex,
-    isoDate: `${YEAR}-${monthPadded}-${dayPadded}`,
+    dayOfMonth,
+    date,
+    isoDate: `${year}-${monthPadded}-${dayPadded}`,
     dayLabel: `Día ${dayIndex}`,
     dateLabel: `${dayOfMonth} ${monthShort}`,
     fullLabel: `Día ${dayIndex} · ${dayOfMonth} ${monthShort}`
   };
 }
 
-function getTodayDayIndex() {
-  const now = new Date();
-  const startOfYear = Date.UTC(YEAR, 0, 1);
-  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const diff = Math.floor((todayUtc - startOfYear) / 86400000) + 1;
-  // Antes del año de la galería se muestra el día 1; después, el último día.
-  return Math.max(1, Math.min(TOTAL_DAYS, diff));
+function todayParts() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+  const get = (t) => Number.parseInt(parts.find((p) => p.type === t).value, 10);
+  return { year: get('year'), month: get('month'), day: get('day') };
 }
 
-function isValidWebpBuffer(buf) {
-  if (!Buffer.isBuffer(buf) || buf.length < 12) return false;
-  return (
-    buf.toString('ascii', 0, 4) === 'RIFF' &&
-    buf.toString('ascii', 8, 12) === 'WEBP'
-  );
+function todayIso() {
+  const { year, month, day } = todayParts();
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-async function ensureImagesDir() {
-  await fsp.mkdir(IMAGES_DIR, { recursive: true });
+function getTodayDayIndex(year) {
+  const t = todayParts();
+  const diff = Math.round((Date.UTC(t.year, t.month - 1, t.day) - Date.UTC(year, 0, 1)) / 86400000) + 1;
+  // Antes del año se muestra el día 1; después, el último día.
+  return Math.max(1, Math.min(daysInYear(year), diff));
 }
 
-async function scanAndSyncManifest() {
-  await ensureImagesDir();
-  const entries = await fsp.readdir(IMAGES_DIR);
+/** Años que existen en disco (images/AAAA/) además del primero. */
+function yearsOnDisk() {
+  const years = [];
+  try {
+    for (const entry of fs.readdirSync(IMAGES_DIR, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^\d{4}$/.test(entry.name)) continue;
+      const y = Number.parseInt(entry.name, 10);
+      if (y > BASE_YEAR && y < 2200) years.push(y);
+    }
+  } catch {
+    // Sin carpeta de imágenes todavía
+  }
+  return years;
+}
+
+/** Años que el panel puede gestionar: desde 2026 hasta el año en curso (o el último con fotos). */
+function adminYears() {
+  const last = Math.max(BASE_YEAR, todayParts().year, ...yearsOnDisk());
+  const years = [];
+  for (let y = BASE_YEAR; y <= last; y++) years.push(y);
+  return years;
+}
+
+function isKnownYear(year) {
+  return Number.isInteger(year) && adminYears().includes(year);
+}
+
+function isValidDay(year, day) {
+  return Number.isInteger(day) && day >= 1 && day <= daysInYear(year);
+}
+
+/* --------------------------------------------------------------------------
+   Manifests por año (fotos, miniaturas, imágenes para compartir y textos)
+   -------------------------------------------------------------------------- */
+
+const manifests = new Map();
+
+async function readJsonFile(filePath, fallback) {
+  try {
+    return JSON.parse(await fsp.readFile(filePath, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+async function listDayFiles(dir, exts) {
+  const out = {};
+  let entries = [];
+  try {
+    entries = await fsp.readdir(dir);
+  } catch {
+    return out;
+  }
+  for (const entry of entries) {
+    const ext = path.extname(entry).toLowerCase();
+    if (!exts.includes(ext)) continue;
+    const base = path.basename(entry, ext);
+    if (!/^\d{4}$/.test(base)) continue;
+    const day = Number.parseInt(base, 10);
+    // Prioriza .webp si coexistieran extensiones
+    if (out[day] && ext !== '.webp') continue;
+    const stat = await fsp.stat(path.join(dir, entry));
+    out[day] = { entry, mtime: Math.round(stat.mtimeMs), size: stat.size };
+  }
+  return out;
+}
+
+async function scanAndSyncManifest(year) {
+  const dir = yearDirAbs(year);
+  const rel = yearDirRel(year);
+  const total = daysInYear(year);
+  await fsp.mkdir(dir, { recursive: true });
+
+  const photos = await listDayFiles(dir, SUPPORTED_EXTS);
+  const thumbs = await listDayFiles(path.join(dir, 'thumbs'), ['.webp']);
+  const ogs = await listDayFiles(path.join(dir, 'og'), ['.jpg']);
+  const captions = await readJsonFile(path.join(dir, 'captions.json'), {});
 
   const filesByDay = {};
   const timestampsByDay = {};
   const sizesByDay = {};
+  const thumbsByDay = {};
+  const ogByDay = {};
+  const captionsByDay = {};
   const availableDays = [];
 
-  for (const entry of entries) {
-    const ext = path.extname(entry).toLowerCase();
-    if (!SUPPORTED_EXTS.includes(ext)) continue;
-    const base = path.basename(entry, ext);
-    if (!/^\d{4}$/.test(base)) continue;
-
-    const day = Number.parseInt(base, 10);
-    if (day < 1 || day > TOTAL_DAYS) continue;
-
-    // Prioriza .webp si coexistieran extensiones
-    if (filesByDay[day] && ext !== '.webp') continue;
-
-    const fullPath = path.join(IMAGES_DIR, entry);
-    const stat = await fsp.stat(fullPath);
-
-    if (!filesByDay[day]) {
-      availableDays.push(day);
+  for (let d = 1; d <= total; d++) {
+    const p = photos[d];
+    if (!p) continue;
+    availableDays.push(d);
+    filesByDay[d] = `${rel}/${p.entry}`;
+    timestampsByDay[d] = p.mtime;
+    sizesByDay[d] = p.size;
+    // Una variante más antigua que la foto ya no le corresponde
+    if (thumbs[d] && thumbs[d].mtime >= p.mtime - 1000) {
+      thumbsByDay[d] = `${rel}/thumbs/${thumbs[d].entry}?v=${thumbs[d].mtime}`;
     }
-    filesByDay[day] = `images/${entry}`;
-    timestampsByDay[day] = Math.round(stat.mtimeMs);
-    sizesByDay[day] = stat.size;
+    if (ogs[d] && ogs[d].mtime >= p.mtime - 1000) {
+      ogByDay[d] = `${rel}/og/${ogs[d].entry}?v=${ogs[d].mtime}`;
+    }
+    if (typeof captions[d] === 'string' && captions[d].trim()) {
+      captionsByDay[d] = captions[d].trim();
+    }
   }
-
-  availableDays.sort((a, b) => a - b);
 
   const customShadow = fs.existsSync(path.join(IMAGES_DIR, 'shadow.png'));
   const manifest = {
+    year,
+    totalDays: total,
     mode: availableDays.length > 0 ? 'custom' : 'placeholder',
     extension: 'webp',
     availableDays,
     filesByDay,
     timestampsByDay,
+    thumbsByDay,
+    ogByDay,
+    captionsByDay,
     customShadow,
     updatedAt: new Date().toISOString()
   };
 
-  await fsp.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  await fsp.writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  manifests.set(year, { manifest, sizesByDay });
   return { manifest, sizesByDay };
 }
+
+async function getManifest(year) {
+  if (!manifests.has(year)) await scanAndSyncManifest(year);
+  return manifests.get(year);
+}
+
+/** Años con fotos que se muestran al público (2026 siempre). */
+async function publicYears() {
+  const years = [];
+  for (const y of adminYears()) {
+    const { manifest } = await getManifest(y);
+    if (y === BASE_YEAR || manifest.availableDays.length > 0) years.push(y);
+  }
+  return years;
+}
+
+async function defaultPublicYear() {
+  const years = await publicYears();
+  for (let i = years.length - 1; i >= 0; i--) {
+    const { manifest } = await getManifest(years[i]);
+    if (manifest.availableDays.length > 0) return years[i];
+  }
+  return BASE_YEAR;
+}
+
+/* --------------------------------------------------------------------------
+   Utilidades HTTP
+   -------------------------------------------------------------------------- */
 
 function safeEqual(a, b) {
   const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
@@ -172,6 +314,15 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
+function sendText(res, status, body, type = 'text/plain; charset=utf-8', cache = 'no-store') {
+  res.writeHead(status, {
+    'Content-Type': type,
+    'Cache-Control': cache,
+    'Content-Length': Buffer.byteLength(body)
+  });
+  res.end(body);
+}
+
 function readRequestBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -195,12 +346,42 @@ function readRequestBody(req, maxBytes) {
   });
 }
 
-async function handleApiPhotosList(res) {
-  const { manifest, sizesByDay } = await scanAndSyncManifest();
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isValidWebpBuffer(buf) {
+  return Buffer.isBuffer(buf) && buf.length >= 12 &&
+    buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP';
+}
+
+function isValidJpegBuffer(buf) {
+  return Buffer.isBuffer(buf) && buf.length >= 4 &&
+    buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+}
+
+/* --------------------------------------------------------------------------
+   API del panel
+   -------------------------------------------------------------------------- */
+
+function yearFromQuery(reqUrl) {
+  const raw = reqUrl.searchParams.get('year');
+  if (raw === null) return BASE_YEAR;
+  return Number.parseInt(raw, 10);
+}
+
+async function handleApiPhotosList(res, year) {
+  const { manifest, sizesByDay } = await scanAndSyncManifest(year);
+  const total = manifest.totalDays;
   const occupied = new Set(manifest.availableDays);
 
   let nextEmptyDay = null;
-  for (let d = 1; d <= TOTAL_DAYS; d++) {
+  for (let d = 1; d <= total; d++) {
     if (!occupied.has(d)) {
       nextEmptyDay = d;
       break;
@@ -208,8 +389,8 @@ async function handleApiPhotosList(res) {
   }
 
   const photos = [];
-  for (let d = 1; d <= TOTAL_DAYS; d++) {
-    const info = formatDayInfo(d);
+  for (let d = 1; d <= total; d++) {
+    const { date, ...info } = formatDayInfo(year, d);
     const file = manifest.filesByDay[d] || null;
     const updatedAt = manifest.timestampsByDay[d] || null;
     photos.push({
@@ -218,84 +399,466 @@ async function handleApiPhotosList(res) {
       hasPhoto: Boolean(file),
       file,
       url: file ? `/${file}?v=${updatedAt || 1}` : null,
+      thumbUrl: manifest.thumbsByDay[d] ? `/${manifest.thumbsByDay[d]}` : null,
+      hasThumb: Boolean(manifest.thumbsByDay[d]),
+      hasOg: Boolean(manifest.ogByDay[d]),
+      caption: manifest.captionsByDay[d] || '',
       sizeBytes: sizesByDay[d] || 0,
       updatedAt
     });
   }
 
   sendJson(res, 200, {
-    year: YEAR,
-    totalDays: TOTAL_DAYS,
+    year,
+    years: adminYears(),
+    totalDays: total,
     uploadedCount: manifest.availableDays.length,
     nextEmptyDay: nextEmptyDay || 1,
-    todayDay: getTodayDayIndex(),
+    todayDay: getTodayDayIndex(year),
     photos
   });
 }
 
-async function removeDayImageFiles(day) {
-  const padded = String(day).padStart(4, '0');
-  for (const ext of SUPPORTED_EXTS) {
-    const candidate = path.join(IMAGES_DIR, `${padded}${ext}`);
-    if (fs.existsSync(candidate)) {
-      await fsp.unlink(candidate);
-    }
+async function removeIfExists(filePath) {
+  try {
+    await fsp.unlink(filePath);
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err;
   }
 }
 
-async function handleApiPhotoUpload(req, res, day) {
-  if (!Number.isInteger(day) || day < 1 || day > TOTAL_DAYS) {
-    sendJson(res, 400, { error: 'Día fuera de rango (1..365).' });
-    return;
-  }
+async function removeDayVariants(year, day) {
+  const dir = yearDirAbs(year);
+  await removeIfExists(path.join(dir, 'thumbs', `${pad4(day)}.webp`));
+  await removeIfExists(path.join(dir, 'og', `${pad4(day)}.jpg`));
+}
 
+async function removeDayImageFiles(year, day) {
+  const dir = yearDirAbs(year);
+  for (const ext of SUPPORTED_EXTS) {
+    await removeIfExists(path.join(dir, `${pad4(day)}${ext}`));
+  }
+  await removeDayVariants(year, day);
+}
+
+async function writeCaption(year, day, text) {
+  const file = path.join(yearDirAbs(year), 'captions.json');
+  const captions = await readJsonFile(file, {});
+  if (text) captions[day] = text;
+  else delete captions[day];
+  await fsp.writeFile(file, JSON.stringify(captions, null, 2) + '\n', 'utf8');
+}
+
+async function handleApiPhotoUpload(req, res, year, day) {
   const body = await readRequestBody(req, MAX_UPLOAD_BYTES);
   if (!isValidWebpBuffer(body)) {
     sendJson(res, 400, { error: 'Formato inválido: la imagen debe enviarse en WebP.' });
     return;
   }
 
-  await ensureImagesDir();
-  await removeDayImageFiles(day);
+  const dir = yearDirAbs(year);
+  await fsp.mkdir(dir, { recursive: true });
+  await removeDayImageFiles(year, day);
 
-  const padded = String(day).padStart(4, '0');
-  const filename = `${padded}.webp`;
-  const targetPath = path.join(IMAGES_DIR, filename);
-  await fsp.writeFile(targetPath, body);
+  const filename = `${pad4(day)}.webp`;
+  await fsp.writeFile(path.join(dir, filename), body);
 
-  const { manifest, sizesByDay } = await scanAndSyncManifest();
+  const { manifest, sizesByDay } = await scanAndSyncManifest(year);
   const updatedAt = manifest.timestampsByDay[day] || Date.now();
 
   sendJson(res, 200, {
     ok: true,
+    year,
     day,
-    file: `images/${filename}`,
-    url: `/images/${filename}?v=${updatedAt}`,
+    file: `${yearDirRel(year)}/${filename}`,
+    url: `/${yearDirRel(year)}/${filename}?v=${updatedAt}`,
     sizeBytes: sizesByDay[day] || body.length,
     updatedAt,
     uploadedCount: manifest.availableDays.length
   });
 }
 
-async function handleApiPhotoDelete(res, day) {
-  if (!Number.isInteger(day) || day < 1 || day > TOTAL_DAYS) {
-    sendJson(res, 400, { error: 'Día fuera de rango (1..365).' });
+async function handleApiVariantUpload(req, res, year, day, kind) {
+  const { manifest } = await getManifest(year);
+  if (!manifest.filesByDay[day]) {
+    sendJson(res, 400, { error: 'Ese día no tiene foto.' });
     return;
   }
+  const body = await readRequestBody(req, MAX_VARIANT_BYTES);
+  const isThumb = kind === 'thumb';
+  if (isThumb ? !isValidWebpBuffer(body) : !isValidJpegBuffer(body)) {
+    sendJson(res, 400, { error: isThumb ? 'La miniatura debe ser WebP.' : 'La imagen para compartir debe ser JPEG.' });
+    return;
+  }
+  const sub = isThumb ? 'thumbs' : 'og';
+  const dir = path.join(yearDirAbs(year), sub);
+  await fsp.mkdir(dir, { recursive: true });
+  await fsp.writeFile(path.join(dir, `${pad4(day)}.${isThumb ? 'webp' : 'jpg'}`), body);
+  await scanAndSyncManifest(year);
+  sendJson(res, 200, { ok: true, year, day, kind });
+}
 
-  await removeDayImageFiles(day);
-  const { manifest } = await scanAndSyncManifest();
+async function handleApiCaption(req, res, year, day) {
+  const body = await readRequestBody(req, 4096);
+  let text = '';
+  try {
+    text = String(JSON.parse(body.toString('utf8') || '{}').caption || '');
+  } catch {
+    sendJson(res, 400, { error: 'Texto no válido.' });
+    return;
+  }
+  text = text.replace(/\s+/g, ' ').trim();
+  if ([...text].length > MAX_CAPTION_CHARS) {
+    sendJson(res, 400, { error: `Máximo ${MAX_CAPTION_CHARS} caracteres.` });
+    return;
+  }
+  await writeCaption(year, day, text);
+  await scanAndSyncManifest(year);
+  sendJson(res, 200, { ok: true, year, day, caption: text });
+}
 
+async function handleApiPhotoDelete(res, year, day) {
+  await removeDayImageFiles(year, day);
+  await writeCaption(year, day, '');
+  const { manifest } = await scanAndSyncManifest(year);
   sendJson(res, 200, {
     ok: true,
+    year,
     day,
     uploadedCount: manifest.availableDays.length
   });
 }
 
-// Solo estos archivos y carpetas son públicos; el resto (.env, .git, server.mjs...) da 404.
-const PUBLIC_FILES = new Set(['index.html', 'favicon.ico', 'favicon.svg']);
-const PUBLIC_DIRS = ['js', 'css', 'images', 'audio'];
+/** Copia de seguridad: descarga images/ y data/ en un .tar.gz. */
+function handleApiBackup(res) {
+  const parts = ['images'];
+  if (fs.existsSync(DATA_DIR)) parts.push('data');
+  const stamp = todayIso();
+  const tar = spawn('tar', ['-czf', '-', '-C', ROOT_DIR, ...parts]);
+  let started = false;
+  tar.stdout.once('data', () => {
+    started = true;
+  });
+  res.writeHead(200, {
+    'Content-Type': 'application/gzip',
+    'Content-Disposition': `attachment; filename="365fotos-copia-${stamp}.tar.gz"`,
+    'Cache-Control': 'no-store'
+  });
+  tar.stdout.pipe(res);
+  tar.on('error', () => {
+    if (!started) res.end();
+  });
+}
+
+/* --------------------------------------------------------------------------
+   Estadísticas propias: sin cookies, sin IPs, solo recuentos por día y por foto
+   -------------------------------------------------------------------------- */
+
+let stats = { views: {}, photos: {} };
+let statsDirty = false;
+
+async function loadStats() {
+  const loaded = await readJsonFile(STATS_PATH, null);
+  if (loaded && typeof loaded === 'object') {
+    stats = { views: loaded.views || {}, photos: loaded.photos || {} };
+  }
+}
+
+async function flushStats() {
+  if (!statsDirty) return;
+  statsDirty = false;
+  // Guarda unos 400 días de visitas diarias
+  const keys = Object.keys(stats.views).sort();
+  while (keys.length > 400) delete stats.views[keys.shift()];
+  await fsp.mkdir(DATA_DIR, { recursive: true });
+  await fsp.writeFile(STATS_PATH, JSON.stringify(stats) + '\n', 'utf8');
+}
+
+setInterval(() => {
+  flushStats().catch(() => {});
+}, 15000).unref();
+
+async function handleApiHit(req, res) {
+  const body = await readRequestBody(req, 512);
+  let payload = {};
+  try {
+    payload = JSON.parse(body.toString('utf8') || '{}');
+  } catch {
+    // Ignora cuerpos no válidos
+  }
+  const ua = String(req.headers['user-agent'] || '');
+  if (/bot|crawl|spider|preview|facebookexternalhit|whatsapp|slurp/i.test(ua)) {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  const year = Number.parseInt(payload.y, 10);
+  const day = Number.parseInt(payload.d, 10);
+  if (isKnownYear(year)) {
+    if (isValidDay(year, day)) {
+      const key = `${year}/${day}`;
+      stats.photos[key] = (stats.photos[key] || 0) + 1;
+    } else {
+      const today = todayIso();
+      stats.views[today] = (stats.views[today] || 0) + 1;
+    }
+    statsDirty = true;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
+async function handleApiStats(res) {
+  const now = new Date(`${todayIso()}T12:00:00Z`);
+  const sumDays = (n) => {
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      const d = new Date(now.getTime() - i * 86400000).toISOString().slice(0, 10);
+      total += stats.views[d] || 0;
+    }
+    return total;
+  };
+  const top = [];
+  const sorted = Object.entries(stats.photos).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  for (const [key, count] of sorted) {
+    const [y, d] = key.split('/').map((v) => Number.parseInt(v, 10));
+    if (!isKnownYear(y) || !isValidDay(y, d)) continue;
+    const { manifest } = await getManifest(y);
+    const info = formatDayInfo(y, d);
+    top.push({
+      year: y,
+      day: d,
+      count,
+      label: `${info.fullLabel} ${y}`,
+      thumbUrl: manifest.thumbsByDay[d] ? `/${manifest.thumbsByDay[d]}` : null
+    });
+  }
+  sendJson(res, 200, {
+    today: sumDays(1),
+    last7: sumDays(7),
+    last30: sumDays(30),
+    topPhotos: top
+  });
+}
+
+/* --------------------------------------------------------------------------
+   Páginas públicas: galería con vista previa al compartir, archivo, RSS, sitemap
+   -------------------------------------------------------------------------- */
+
+let indexTemplateCache = null;
+
+async function getIndexTemplate() {
+  const stat = await fsp.stat(INDEX_PATH);
+  if (!indexTemplateCache || indexTemplateCache.mtime !== stat.mtimeMs) {
+    indexTemplateCache = { mtime: stat.mtimeMs, html: await fsp.readFile(INDEX_PATH, 'utf8') };
+  }
+  return indexTemplateCache.html;
+}
+
+function absoluteUrl(relPath) {
+  return `${SITE_URL}/${String(relPath).replace(/^\/+/, '')}`;
+}
+
+async function buildPageMeta(year, day) {
+  const { manifest } = await getManifest(year);
+  const years = await publicYears();
+  let title = `${SITE_NAME} — Una foto cada día`;
+  let description = DEFAULT_DESCRIPTION;
+  let image = absoluteUrl('og.png');
+  let imageW = 1200;
+  let imageH = 630;
+  let urlPath = year === (await defaultPublicYear()) && !day ? '/' : `/${year}`;
+
+  if (day) {
+    const info = formatDayInfo(year, day);
+    urlPath = `/${year}/${day}`;
+    title = `${info.dayLabel} · ${info.dateLabel} ${year} — ${SITE_NAME}`;
+    description = manifest.captionsByDay[day] || `La foto del ${info.dayLabel.toLowerCase()} de ${year}: ${info.dayOfMonth} de ${MONTHS_LONG[info.monthIndex].toLowerCase()}.`;
+    if (manifest.ogByDay[day]) {
+      image = absoluteUrl(manifest.ogByDay[day]);
+    } else if (manifest.filesByDay[day]) {
+      image = absoluteUrl(manifest.filesByDay[day]);
+      imageW = 1000;
+      imageH = 1430;
+    }
+  } else if (year !== BASE_YEAR || years.length > 1) {
+    title = `${year} — ${SITE_NAME}`;
+  }
+
+  const url = `${SITE_URL}${urlPath}`;
+  const boot = {
+    year,
+    day: day || null,
+    years,
+    totalDays: manifest.totalDays
+  };
+
+  const tags = [
+    `<title>${escapeHtml(title)}</title>`,
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+    `<link rel="canonical" href="${escapeHtml(url)}" />`,
+    `<link rel="alternate" type="application/rss+xml" title="${SITE_NAME}" href="/rss.xml" />`,
+    `<meta property="og:site_name" content="${SITE_NAME}" />`,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+    `<meta property="og:type" content="${day ? 'article' : 'website'}" />`,
+    `<meta property="og:url" content="${escapeHtml(url)}" />`,
+    `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:width" content="${imageW}" />`,
+    `<meta property="og:image:height" content="${imageH}" />`,
+    `<meta property="og:locale" content="es_ES" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<script>window.__365__ = ${JSON.stringify(boot).replace(/</g, '\\u003c')};</script>`
+  ];
+  return tags.join('\n  ');
+}
+
+async function servePage(res, method, year, day = null) {
+  const template = await getIndexTemplate();
+  const meta = await buildPageMeta(year, day);
+  const html = template.replace(/<!--SEO:START-->[\s\S]*?<!--SEO:END-->/, meta);
+  if (method === 'HEAD') {
+    res.writeHead(200, { 'Content-Type': MIME_TYPES['.html'], 'Cache-Control': 'no-store' });
+    res.end();
+    return;
+  }
+  sendText(res, 200, html, MIME_TYPES['.html']);
+}
+
+async function serveArchive(res, year) {
+  const { manifest } = await getManifest(year);
+  const years = await publicYears();
+  const byMonth = Array.from({ length: 12 }, () => []);
+  for (const d of manifest.availableDays) {
+    byMonth[formatDayInfo(year, d).monthIndex].push(d);
+  }
+
+  const yearNav = years.length > 1
+    ? `<nav class="a-years" aria-label="Años">${years.map((y) => (
+      `<a href="/archivo/${y}"${y === year ? ' aria-current="page"' : ''}>${y}</a>`
+    )).join('')}</nav>`
+    : '';
+
+  const months = byMonth.map((days, m) => {
+    if (days.length === 0) return '';
+    const items = days.map((d) => {
+      const info = formatDayInfo(year, d);
+      const caption = manifest.captionsByDay[d] || '';
+      const src = manifest.thumbsByDay[d] || `${manifest.filesByDay[d]}?v=${manifest.timestampsByDay[d]}`;
+      const alt = caption ? `${info.fullLabel} ${year}. ${caption}` : `${info.fullLabel} ${year}`;
+      return `<li><a href="/${year}/${d}" title="${escapeHtml(alt)}"><img src="/${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" width="200" height="286" /><span>${info.dayOfMonth}</span></a></li>`;
+    }).join('');
+    return `<section class="a-month"><h2>${MONTHS_LONG[m]}</h2><ul class="a-grid">${items}</ul></section>`;
+  }).join('');
+
+  const body = manifest.availableDays.length
+    ? months
+    : '<p class="a-empty">Todavía no hay fotos este año.</p>';
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#000000" />
+  <title>Archivo ${year} — ${SITE_NAME}</title>
+  <meta name="description" content="Todas las fotos de ${year} en ${SITE_NAME}, día a día." />
+  <link rel="canonical" href="${SITE_URL}/archivo/${year}" />
+  <link rel="alternate" type="application/rss+xml" title="${SITE_NAME}" href="/rss.xml" />
+  <meta property="og:title" content="Archivo ${year} — ${SITE_NAME}" />
+  <meta property="og:image" content="${absoluteUrl('og.png')}" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/css/archivo.css?v=1" />
+</head>
+<body>
+  <header class="a-top">
+    <a class="a-brand" href="/">365Fotos<span>.es</span></a>
+    ${yearNav}
+  </header>
+  <main>
+    <h1 class="a-title">${year}</h1>
+    <p class="a-count">${manifest.availableDays.length} / ${manifest.totalDays}</p>
+    ${body}
+  </main>
+  <footer class="a-foot">
+    <a href="/${year}">Galería</a>
+    <a href="/rss.xml">RSS</a>
+  </footer>
+</body>
+</html>
+`;
+  sendText(res, 200, html, MIME_TYPES['.html']);
+}
+
+async function serveRss(res) {
+  const items = [];
+  for (const y of (await publicYears()).reverse()) {
+    const { manifest } = await getManifest(y);
+    for (const d of [...manifest.availableDays].reverse()) {
+      items.push({ y, d, manifest });
+      if (items.length >= 30) break;
+    }
+    if (items.length >= 30) break;
+  }
+
+  const xmlItems = items.map(({ y, d, manifest }) => {
+    const info = formatDayInfo(y, d);
+    const link = `${SITE_URL}/${y}/${d}`;
+    const caption = manifest.captionsByDay[d] || '';
+    const img = absoluteUrl(manifest.thumbsByDay[d] || manifest.filesByDay[d]);
+    const pub = new Date(Date.UTC(y, 0, d, 12)).toUTCString();
+    const html = `<p><a href="${link}"><img src="${img}" alt="${escapeHtml(info.fullLabel)}" /></a></p>${caption ? `<p>${escapeHtml(caption)}</p>` : ''}`;
+    return `    <item>
+      <title>${escapeHtml(`${info.dayLabel} · ${info.dateLabel} ${y}`)}</title>
+      <link>${link}</link>
+      <guid isPermaLink="true">${link}</guid>
+      <pubDate>${pub}</pubDate>
+      <description>${escapeHtml(html)}</description>
+    </item>`;
+  }).join('\n');
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>${SITE_NAME}</title>
+    <link>${SITE_URL}/</link>
+    <atom:link href="${SITE_URL}/rss.xml" rel="self" type="application/rss+xml" />
+    <description>${escapeHtml(DEFAULT_DESCRIPTION)}</description>
+    <language>es-es</language>
+${xmlItems}
+  </channel>
+</rss>
+`;
+  sendText(res, 200, xml, 'application/rss+xml; charset=utf-8', 'public, max-age=600');
+}
+
+async function serveSitemap(res) {
+  const urls = [`${SITE_URL}/`];
+  for (const y of await publicYears()) {
+    const { manifest } = await getManifest(y);
+    urls.push(`${SITE_URL}/${y}`, `${SITE_URL}/archivo/${y}`);
+    for (const d of manifest.availableDays) urls.push(`${SITE_URL}/${y}/${d}`);
+  }
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}
+</urlset>
+`;
+  sendText(res, 200, xml, 'application/xml; charset=utf-8', 'public, max-age=3600');
+}
+
+function serveRobots(res) {
+  sendText(res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`, 'text/plain; charset=utf-8', 'public, max-age=86400');
+}
+
+/* --------------------------------------------------------------------------
+   Archivos estáticos
+   -------------------------------------------------------------------------- */
+
+// Solo estos archivos y carpetas son públicos; el resto (.env, .git, data/, server.mjs...) da 404.
+const PUBLIC_FILES = new Set(['favicon.ico', 'favicon.svg', 'og.png']);
+const PUBLIC_DIRS = ['js', 'css', 'images', 'audio', 'fonts'];
 
 function isPublicPath(relPath) {
   const parts = relPath.split('/');
@@ -304,7 +867,7 @@ function isPublicPath(relPath) {
   return PUBLIC_DIRS.includes(parts[0]);
 }
 
-async function serveStaticFile(res, absPath, method = 'GET') {
+async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false) {
   const normalizedRoot = path.resolve(ROOT_DIR);
   const normalizedTarget = path.resolve(absPath);
   if (!normalizedTarget.startsWith(normalizedRoot + path.sep) && normalizedTarget !== normalizedRoot) {
@@ -323,14 +886,17 @@ async function serveStaticFile(res, absPath, method = 'GET') {
 
     const ext = path.extname(normalizedTarget).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const isNoStore =
-      normalizedTarget === MANIFEST_PATH ||
-      ext === '.html';
+    const base = path.basename(normalizedTarget);
+    const isNoStore = base === 'manifest.json' || base === 'captions.json' || ext === '.html';
+    // Lo que lleva ?v= cambia de URL al cambiar, así que puede guardarse mucho tiempo
+    const cache = isNoStore
+      ? 'no-store'
+      : (hasVersion || ext === '.woff2' ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
 
     res.writeHead(200, {
       'Content-Type': contentType,
       'Content-Length': stat.size,
-      'Cache-Control': isNoStore ? 'no-store' : 'public, max-age=3600'
+      'Cache-Control': cache
     });
 
     if (method === 'HEAD') {
@@ -350,6 +916,14 @@ async function serveStaticFile(res, absPath, method = 'GET') {
   }
 }
 
+function notFound(res) {
+  sendText(res, 404, 'No encontrado');
+}
+
+/* --------------------------------------------------------------------------
+   Rutas
+   -------------------------------------------------------------------------- */
+
 const server = http.createServer(async (req, res) => {
   try {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
@@ -357,8 +931,7 @@ const server = http.createServer(async (req, res) => {
     try {
       pathname = decodeURIComponent(reqUrl.pathname);
     } catch {
-      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Ruta no válida');
+      sendText(res, 400, 'Ruta no válida');
       return;
     }
     const method = req.method || 'GET';
@@ -379,44 +952,113 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    if (pathname === '/api/admin/photos' && method === 'GET') {
-      await handleApiPhotosList(res);
-      return;
-    }
-
-    const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)$/);
-    if (photoMatch) {
-      const day = Number.parseInt(photoMatch[1], 10);
-      if (method === 'POST' || method === 'PUT') {
-        await handleApiPhotoUpload(req, res, day);
+    if (pathname.startsWith('/api/admin/')) {
+      if (pathname === '/api/admin/stats' && method === 'GET') {
+        await handleApiStats(res);
         return;
       }
-      if (method === 'DELETE') {
-        await handleApiPhotoDelete(res, day);
+      if (pathname === '/api/admin/backup' && method === 'GET') {
+        handleApiBackup(res);
         return;
+      }
+
+      const year = yearFromQuery(reqUrl);
+      if (!isKnownYear(year)) {
+        sendJson(res, 400, { error: 'Año no válido.' });
+        return;
+      }
+
+      if (pathname === '/api/admin/photos' && method === 'GET') {
+        await handleApiPhotosList(res, year);
+        return;
+      }
+
+      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption))?$/);
+      if (photoMatch) {
+        const day = Number.parseInt(photoMatch[1], 10);
+        const sub = photoMatch[2] || null;
+        if (!isValidDay(year, day)) {
+          sendJson(res, 400, { error: `Día fuera de rango (1..${daysInYear(year)}).` });
+          return;
+        }
+        if (!sub && (method === 'POST' || method === 'PUT')) {
+          await handleApiPhotoUpload(req, res, year, day);
+          return;
+        }
+        if (!sub && method === 'DELETE') {
+          await handleApiPhotoDelete(res, year, day);
+          return;
+        }
+        if ((sub === 'thumb' || sub === 'og') && (method === 'POST' || method === 'PUT')) {
+          await handleApiVariantUpload(req, res, year, day, sub);
+          return;
+        }
+        if (sub === 'caption' && (method === 'POST' || method === 'PUT')) {
+          await handleApiCaption(req, res, year, day);
+          return;
+        }
       }
       sendJson(res, 405, { error: 'Método no permitido' });
       return;
     }
 
-    if (method !== 'GET' && method !== 'HEAD') {
-      res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Método no permitido');
+    if (pathname === '/api/hit' && method === 'POST') {
+      await handleApiHit(req, res);
       return;
     }
 
-    if (pathname === '/') {
-      await serveStaticFile(res, path.join(ROOT_DIR, 'index.html'), method);
+    if (method !== 'GET' && method !== 'HEAD') {
+      sendText(res, 405, 'Método no permitido');
+      return;
+    }
+
+    if (pathname === '/' || pathname === '/index.html') {
+      await servePage(res, method, await defaultPublicYear());
+      return;
+    }
+
+    const pageMatch = pathname.match(/^\/(\d{4})(?:\/(\d{1,3}))?\/?$/);
+    if (pageMatch) {
+      const year = Number.parseInt(pageMatch[1], 10);
+      const day = pageMatch[2] ? Number.parseInt(pageMatch[2], 10) : null;
+      if (!isKnownYear(year) || (day !== null && !isValidDay(year, day))) {
+        notFound(res);
+        return;
+      }
+      await servePage(res, method, year, day);
+      return;
+    }
+
+    const archiveMatch = pathname.match(/^\/archivo(?:\/(\d{4}))?\/?$/);
+    if (archiveMatch) {
+      const year = archiveMatch[1] ? Number.parseInt(archiveMatch[1], 10) : await defaultPublicYear();
+      if (!isKnownYear(year)) {
+        notFound(res);
+        return;
+      }
+      await serveArchive(res, year);
+      return;
+    }
+
+    if (pathname === '/rss.xml' || pathname === '/feed') {
+      await serveRss(res);
+      return;
+    }
+    if (pathname === '/sitemap.xml') {
+      await serveSitemap(res);
+      return;
+    }
+    if (pathname === '/robots.txt') {
+      serveRobots(res);
       return;
     }
 
     const relPath = pathname.replace(/^\/+/, '');
     if (!isPublicPath(relPath)) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('No encontrado');
+      notFound(res);
       return;
     }
-    await serveStaticFile(res, path.join(ROOT_DIR, relPath), method);
+    await serveStaticFile(res, path.join(ROOT_DIR, relPath), method, reqUrl.searchParams.has('v'));
   } catch (err) {
     const status = err?.statusCode || 500;
     if (!res.headersSent) {
@@ -427,8 +1069,17 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// Sincroniza manifest.json al arrancar para reflejar cualquier foto ya existente en /images
-await scanAndSyncManifest();
+// Sincroniza los manifests al arrancar para reflejar cualquier foto ya existente
+for (const year of adminYears()) {
+  await scanAndSyncManifest(year);
+}
+await loadStats();
+
+const shutdown = () => {
+  flushStats().finally(() => process.exit(0));
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 
 server.listen(PORT, HOST, () => {
   console.log(`Servidor ${SITE_NAME} activo en http://${HOST}:${PORT}`);

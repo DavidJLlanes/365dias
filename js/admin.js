@@ -1,8 +1,13 @@
-import { GALLERY_CONFIG, stepDayByDays } from '/js/config.js';
+import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=19';
 
 const OUT_W = GALLERY_CONFIG.photoExportWidth || 1000;
 const OUT_H = GALLERY_CONFIG.photoExportHeight || 1430;
 const WEBP_QUALITY = GALLERY_CONFIG.photoWebpQuality || 0.8;
+// Miniatura para la vista cenital y el archivo, e imagen para compartir en redes
+const THUMB_W = 200;
+const THUMB_H = 286;
+const OG_W = 1200;
+const OG_H = 630;
 
 class AdminApp {
   constructor() {
@@ -27,10 +32,26 @@ class AdminApp {
     this.deleteConfirmTimer = null;
     this.toastTimer = null;
     this.isUploading = false;
+    this.year = this.readYearFromUrl();
+    this.years = [BASE_YEAR];
+    this.deletePhotoConfirm = false;
+    this.deletePhotoTimer = null;
+    this.variantsRunning = false;
+    setGalleryYear(this.year);
 
     this.bindElements();
     this.bindEvents();
-    this.loadPhotos(true);
+    this.loadPhotos(true).then(() => this.backfillVariants());
+    this.loadStats();
+  }
+
+  readYearFromUrl() {
+    const y = Number.parseInt(new URLSearchParams(window.location.search).get('year') || '', 10);
+    return Number.isInteger(y) && y >= BASE_YEAR ? y : new Date().getFullYear() < BASE_YEAR ? BASE_YEAR : new Date().getFullYear();
+  }
+
+  apiUrl(pathname) {
+    return `${pathname}?year=${this.year}`;
   }
 
   bindElements() {
@@ -80,6 +101,18 @@ class AdminApp {
     this.daySearchEl = document.getElementById('day-search');
     this.daysGridEl = document.getElementById('days-grid');
     this.toastEl = document.getElementById('toast');
+
+    this.yearSelectEl = document.getElementById('year-select');
+    this.captionBlockEl = document.getElementById('caption-block');
+    this.captionInputEl = document.getElementById('caption-input');
+    this.captionCountEl = document.getElementById('caption-count');
+    this.captionSaveBtn = document.getElementById('caption-save-btn');
+    this.deletePhotoBtn = document.getElementById('delete-photo-btn');
+    this.variantsStatusEl = document.getElementById('variants-status');
+    this.statTodayEl = document.getElementById('stat-today');
+    this.stat7El = document.getElementById('stat-7');
+    this.stat30El = document.getElementById('stat-30');
+    this.statTopEl = document.getElementById('stat-top');
 
     // Mostrar cuadrícula activa por defecto cuando haya imagen
     this.cropGridEl.classList.add('is-visible');
@@ -247,6 +280,41 @@ class AdminApp {
 
     this.uploadBtn.addEventListener('click', () => this.uploadCroppedPhoto());
 
+    this.yearSelectEl.addEventListener('change', () => {
+      const y = Number.parseInt(this.yearSelectEl.value, 10);
+      if (!Number.isInteger(y) || y === this.year) return;
+      this.year = setGalleryYear(y);
+      const url = new URL(window.location.href);
+      url.searchParams.set('year', String(y));
+      window.history.replaceState(null, '', url);
+      this.clearCropper();
+      this.loadPhotos(true).then(() => this.backfillVariants());
+    });
+
+    this.captionInputEl.addEventListener('input', () => {
+      const len = [...this.captionInputEl.value].length;
+      this.captionCountEl.textContent = `${len} / 280`;
+      const current = this.getSelectedPhotoInfo()?.caption || '';
+      this.captionSaveBtn.disabled = this.captionInputEl.value.trim() === current;
+    });
+
+    this.captionSaveBtn.addEventListener('click', () => this.saveCaption());
+
+    this.deletePhotoBtn.addEventListener('click', () => {
+      const day = this.selectedDay;
+      if (this.deletePhotoConfirm) {
+        clearTimeout(this.deletePhotoTimer);
+        this.resetDeletePhotoBtn();
+        this.deleteDayPhoto(day);
+        return;
+      }
+      this.deletePhotoConfirm = true;
+      this.deletePhotoBtn.classList.add('is-confirming');
+      this.deletePhotoBtn.textContent = 'Pulsa otra vez para eliminar';
+      clearTimeout(this.deletePhotoTimer);
+      this.deletePhotoTimer = setTimeout(() => this.resetDeletePhotoBtn(), 3500);
+    });
+
     // Filtros del gestor
     this.monthFilterEl.addEventListener('change', () => this.renderDaysGrid());
     this.statusFilterEl.addEventListener('change', () => this.renderDaysGrid());
@@ -259,9 +327,14 @@ class AdminApp {
 
   async loadPhotos(selectInitialDay = false) {
     try {
-      const res = await fetch('/api/admin/photos', { cache: 'no-store' });
+      const res = await fetch(this.apiUrl('/api/admin/photos'), { cache: 'no-store' });
       if (!res.ok) throw new Error('No se pudo cargar la lista de días');
       const data = await res.json();
+
+      this.year = setGalleryYear(data.year || this.year);
+      this.years = Array.isArray(data.years) && data.years.length ? data.years : [this.year];
+      if (!this.years.includes(this.year)) this.years.push(this.year);
+      this.renderYearSelect();
 
       this.photos = data.photos || [];
       this.nextEmptyDay = data.nextEmptyDay || 1;
@@ -279,6 +352,171 @@ class AdminApp {
       this.renderDaysGrid();
     } catch (err) {
       this.showToast(err.message || 'Error al conectar con /api/admin/photos', 'error');
+    }
+  }
+
+  renderYearSelect() {
+    this.yearSelectEl.innerHTML = '';
+    for (const y of this.years) {
+      const opt = document.createElement('option');
+      opt.value = String(y);
+      opt.textContent = String(y);
+      this.yearSelectEl.appendChild(opt);
+    }
+    this.yearSelectEl.value = String(this.year);
+    this.yearSelectEl.hidden = this.years.length < 2;
+  }
+
+  resetDeletePhotoBtn() {
+    this.deletePhotoConfirm = false;
+    this.deletePhotoBtn.classList.remove('is-confirming');
+    this.deletePhotoBtn.textContent = 'Eliminar foto';
+  }
+
+  async saveCaption() {
+    const day = this.selectedDay;
+    const caption = this.captionInputEl.value.trim();
+    this.captionSaveBtn.disabled = true;
+    try {
+      const res = await fetch(this.apiUrl(`/api/admin/photos/${day}/caption`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ caption })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo guardar el texto');
+      const photo = this.photos[day - 1];
+      if (photo) photo.caption = data.caption;
+      this.showToast(caption ? `Texto del Día ${day} guardado` : `Texto del Día ${day} borrado`, 'ok');
+    } catch (err) {
+      this.captionSaveBtn.disabled = false;
+      this.showToast(err.message || 'Error al guardar el texto', 'error');
+    }
+  }
+
+  async loadStats() {
+    try {
+      const res = await fetch('/api/admin/stats', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      this.statTodayEl.textContent = String(data.today ?? 0);
+      this.stat7El.textContent = String(data.last7 ?? 0);
+      this.stat30El.textContent = String(data.last30 ?? 0);
+      this.statTopEl.innerHTML = '';
+      for (const item of data.topPhotos || []) {
+        const li = document.createElement('li');
+        if (item.thumbUrl) {
+          const img = document.createElement('img');
+          img.src = item.thumbUrl;
+          img.alt = '';
+          li.appendChild(img);
+        }
+        const label = document.createElement('a');
+        label.href = `/${item.year}/${item.day}`;
+        label.target = '_blank';
+        label.rel = 'noopener';
+        label.textContent = item.label;
+        const count = document.createElement('span');
+        count.className = 'count';
+        count.textContent = `${item.count}`;
+        li.append(label, count);
+        this.statTopEl.appendChild(li);
+      }
+    } catch {
+      // Sin estadísticas no pasa nada
+    }
+  }
+
+  /** Dibuja la foto ya recortada (1000 × 1430) en un lienzo del tamaño indicado. */
+  renderVariantBlob(image, kind) {
+    return new Promise((resolve) => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (kind === 'thumb') {
+        canvas.width = THUMB_W;
+        canvas.height = THUMB_H;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(image, 0, 0, THUMB_W, THUMB_H);
+        canvas.toBlob((b) => resolve(b), 'image/webp', 0.8);
+        return;
+      }
+      // Imagen para compartir: la foto centrada sobre negro, con fecha y marca discretas
+      canvas.width = OG_W;
+      canvas.height = OG_H;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, OG_W, OG_H);
+      const h = OG_H - 64;
+      const w = Math.round(h * (OUT_W / OUT_H));
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(image, Math.round((OG_W - w) / 2), 32, w, h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+      ctx.font = '400 18px "Helvetica Neue", Helvetica, Inter, Arial, sans-serif';
+      ctx.textBaseline = 'bottom';
+      ctx.textAlign = 'left';
+      const info = formatDayInfo(this.variantDay || 1);
+      ctx.fillText(`${info.dayLabel} · ${info.dateLabel} ${this.year}`, 40, OG_H - 32);
+      ctx.textAlign = 'right';
+      ctx.fillText('365Fotos.es', OG_W - 40, OG_H - 32);
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.86);
+    });
+  }
+
+  async uploadVariants(day, image, kinds = ['thumb', 'og']) {
+    this.variantDay = day;
+    for (const kind of kinds) {
+      const blob = await this.renderVariantBlob(image, kind);
+      if (!blob) continue;
+      const res = await fetch(this.apiUrl(`/api/admin/photos/${day}/${kind}`), {
+        method: 'POST',
+        headers: { 'Content-Type': kind === 'thumb' ? 'image/webp' : 'image/jpeg' },
+        body: blob
+      });
+      if (!res.ok) throw new Error('No se pudo guardar la miniatura');
+    }
+  }
+
+  loadImageElement(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('No se pudo leer la foto'));
+      img.src = url;
+    });
+  }
+
+  /** Crea las miniaturas e imágenes para compartir que falten (fotos subidas antes). */
+  async backfillVariants() {
+    if (this.variantsRunning) return;
+    const year = this.year;
+    const missing = this.photos.filter((p) => p.hasPhoto && (!p.hasThumb || !p.hasOg));
+    if (missing.length === 0) return;
+    this.variantsRunning = true;
+    let done = 0;
+    const status = this.variantsStatusEl;
+    status.hidden = false;
+    try {
+      for (const p of missing) {
+        if (this.year !== year) break;
+        status.textContent = `Preparando miniaturas… ${done} / ${missing.length}`;
+        try {
+          const img = await this.loadImageElement(p.url);
+          const kinds = [];
+          if (!p.hasThumb) kinds.push('thumb');
+          if (!p.hasOg) kinds.push('og');
+          await this.uploadVariants(p.day, img, kinds);
+          p.hasThumb = true;
+          p.hasOg = true;
+        } catch {
+          // Se reintentará la próxima vez que se abra el panel
+        }
+        done++;
+      }
+      status.textContent = `Miniaturas listas (${done}).`;
+      setTimeout(() => {
+        status.hidden = true;
+      }, 4000);
+    } finally {
+      this.variantsRunning = false;
     }
   }
 
@@ -303,6 +541,7 @@ class AdminApp {
 
   updateStats(uploadedCount) {
     const total = GALLERY_CONFIG.totalDays;
+    this.daySelectEl.setAttribute('aria-label', `Seleccionar día de ${this.year}`);
     this.statsCountEl.textContent = `${uploadedCount} / ${total}`;
     const pct = Math.min(100, Math.round((uploadedCount / total) * 100));
     this.statsProgressFillEl.style.width = `${pct}%`;
@@ -325,7 +564,13 @@ class AdminApp {
     const info = this.getSelectedPhotoInfo();
     if (!info) return;
 
-    this.selectedDayTitleEl.textContent = info.fullLabel;
+    this.selectedDayTitleEl.textContent = this.years.length > 1 ? `${info.fullLabel} ${this.year}` : info.fullLabel;
+    this.resetDeletePhotoBtn();
+    this.deletePhotoBtn.hidden = !info.hasPhoto;
+    this.captionBlockEl.hidden = !info.hasPhoto;
+    this.captionInputEl.value = info.caption || '';
+    this.captionCountEl.textContent = `${[...(info.caption || '')].length} / 280`;
+    this.captionSaveBtn.disabled = true;
 
     if (info.hasPhoto) {
       this.selectedDayStatusEl.textContent = 'Con foto subida';
@@ -602,7 +847,7 @@ class AdminApp {
       const blob = await this.generateWebpBlob();
       if (!blob) throw new Error('No se pudo generar la imagen WebP.');
 
-      const res = await fetch(`/api/admin/photos/${targetDay}`, {
+      const res = await fetch(this.apiUrl(`/api/admin/photos/${targetDay}`), {
         method: 'POST',
         headers: {
           'Content-Type': 'image/webp'
@@ -613,6 +858,15 @@ class AdminApp {
       const result = await res.json();
       if (!res.ok) {
         throw new Error(result.error || 'Error al guardar la fotografía');
+      }
+
+      // Miniatura e imagen para compartir a partir de la misma foto recortada
+      try {
+        const bitmap = await createImageBitmap(blob);
+        await this.uploadVariants(targetDay, bitmap);
+        bitmap.close?.();
+      } catch {
+        // Si falla, se generan solas la próxima vez que se abra el panel
       }
 
       const kb = Math.max(1, Math.round((result.sizeBytes || blob.size) / 1024));
@@ -638,7 +892,7 @@ class AdminApp {
 
   async deleteDayPhoto(day) {
     try {
-      const res = await fetch(`/api/admin/photos/${day}`, { method: 'DELETE' });
+      const res = await fetch(this.apiUrl(`/api/admin/photos/${day}`), { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo eliminar');
 
@@ -680,7 +934,7 @@ class AdminApp {
 
       if (p.hasPhoto && p.url) {
         const img = document.createElement('img');
-        img.src = p.url;
+        img.src = p.thumbUrl || p.url;
         img.alt = p.fullLabel;
         img.loading = 'lazy';
         frame.appendChild(img);

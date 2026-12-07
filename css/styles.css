@@ -2,6 +2,14 @@
    365Fotos.es — Estilos fieles al diseño minimalista original
    ========================================================================== */
 
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+
 *,
 *::before,
 *::after {
@@ -17,7 +25,7 @@ body {
   overflow: hidden;
   background: #000000;
   color: #ffffff;
-  font-family: "Helvetica Neue", Helvetica, Inter, Arial, sans-serif;
+  font-family: "Helvetica Neue", Helvetica, "Inter", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   user-select: none;
@@ -1031,6 +1039,135 @@ body.hud-visible #audio-toggle {
 }
 
 /* ==========================================================================
+   Años, archivo, texto de la foto y compartir
+   ========================================================================== */
+
+.noscript {
+  position: fixed;
+  inset: auto 0 40px;
+  z-index: 9999;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.noscript a {
+  color: #ffffff;
+}
+
+.intro-years {
+  display: flex;
+  gap: 22px;
+  margin-top: 8px;
+}
+
+.intro-years[hidden] {
+  display: none;
+}
+
+.intro-years a,
+.intro-archive {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  color: rgba(255, 255, 255, 0.5);
+  text-decoration: none;
+  transition: color 0.3s ease;
+}
+
+.intro-years a:hover,
+.intro-years a[aria-current="page"],
+.intro-archive:hover {
+  color: #ffffff;
+}
+
+.intro-years a[aria-current="page"] {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.6);
+  padding-bottom: 4px;
+}
+
+.intro-archive {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  text-transform: uppercase;
+  padding-left: 0.22em;
+}
+
+.dp-caption {
+  max-width: min(560px, 82vw);
+  margin: 6px auto 0;
+  font-size: 13px;
+  font-weight: 300;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.82);
+  opacity: 0;
+  transition: opacity 0.5s ease 0.1s;
+}
+
+.dp-caption[hidden] {
+  display: none;
+}
+
+#detail-ui.is-active .dp-caption {
+  opacity: 1;
+}
+
+.dp-share {
+  position: fixed;
+  top: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: transparent;
+  border: none;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.55s ease 0.18s, color 0.3s ease;
+}
+
+#detail-ui.is-active .dp-share {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+.dp-share:hover {
+  color: #ffffff;
+}
+
+/* Guía para pantallas táctiles: solo texto */
+.touch-guide {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
    Adaptación móvil
    ========================================================================== */
 
@@ -1051,8 +1188,12 @@ body.hud-visible #audio-toggle {
     transform: scale(0.54);
   }
 
-  #controls-guide {
+  #controls-guide svg {
     display: none;
+  }
+
+  .dp-share {
+    top: 18px;
   }
 
   .dp-nav {

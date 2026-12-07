@@ -8,10 +8,7 @@
   <title>Admin — 365Fotos.es</title>
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="/css/admin.css?v=2" />
+  <link rel="stylesheet" href="/css/admin.css?v=3" />
 </head>
 <body>
   <header class="admin-topbar">
@@ -19,6 +16,7 @@
       <a class="brand-link" href="/">365Fotos<span class="brand-sup">.es</span></a>
       <span class="brand-divider">/</span>
       <span class="brand-section">Panel de fotos</span>
+      <select id="year-select" class="year-select" aria-label="Año" hidden></select>
     </div>
 
     <div class="topbar-center">
@@ -135,6 +133,17 @@
               Guardar foto en el Día 1
             </button>
           </div>
+
+          <div id="caption-block" class="control-block caption-block" hidden>
+            <div class="control-header">
+              <label for="caption-input">Texto de la foto</label>
+              <span id="caption-count" class="control-value">0 / 280</span>
+            </div>
+            <textarea id="caption-input" class="caption-input" rows="3" maxlength="280" placeholder="Opcional. Un lugar, una frase…"></textarea>
+            <button id="caption-save-btn" class="btn btn-secondary btn-sm" type="button" disabled>Guardar texto</button>
+          </div>
+
+          <button id="delete-photo-btn" class="btn btn-ghost btn-sm delete-photo-btn" type="button" hidden>Eliminar foto</button>
         </aside>
       </div>
     </section>
@@ -184,10 +193,30 @@
 
       <div id="days-grid" class="days-grid"></div>
     </section>
+
+    <!-- Visitas y copia de seguridad -->
+    <section class="insights-section" aria-label="Visitas y copia de seguridad">
+      <div class="insights-block">
+        <h2 class="insights-title">Visitas</h2>
+        <div class="insights-numbers">
+          <div><span id="stat-today" class="insights-num">–</span><span class="insights-label">hoy</span></div>
+          <div><span id="stat-7" class="insights-num">–</span><span class="insights-label">7 días</span></div>
+          <div><span id="stat-30" class="insights-num">–</span><span class="insights-label">30 días</span></div>
+        </div>
+        <ol id="stat-top" class="insights-top"></ol>
+        <p class="insights-note">Recuento propio, sin cookies ni datos personales.</p>
+      </div>
+      <div class="insights-block">
+        <h2 class="insights-title">Copia de seguridad</h2>
+        <p class="insights-note">Descarga todas las fotos, textos y visitas en un solo archivo.</p>
+        <a class="btn btn-secondary" href="/api/admin/backup" download>Descargar copia</a>
+        <p id="variants-status" class="insights-note" hidden></p>
+      </div>
+    </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=1"></script>
+  <script type="module" src="/js/admin.js?v=2"></script>
 </body>
 </html>

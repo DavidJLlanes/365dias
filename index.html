@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#000000" />
-  <title>365Fotos.es — Galería virtual</title>
-  <meta name="description" content="365 obras. Un año. Una galería virtual de trazos y memoria." />
+  <!--SEO:START-->
+  <title>365Fotos.es — Una foto cada día</title>
+  <meta name="description" content="Una fotografía cada día durante un año, colgada en una galería virtual." />
   <meta property="og:title" content="365Fotos.es" />
-  <meta property="og:description" content="365 obras. Un año. Una galería virtual de trazos y memoria." />
+  <meta property="og:description" content="Una fotografía cada día durante un año, colgada en una galería virtual." />
   <meta property="og:type" content="website" />
-  <link rel="icon" href="./favicon.ico" sizes="any" />
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/helvetica-neue-5" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300;400;500;700&display=swap" />
-  <link rel="stylesheet" href="./css/styles.css?v=18" />
+  <meta property="og:image" content="https://365fotos.es/og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <!--SEO:END-->
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/css/styles.css?v=19" />
 
   <script type="importmap">
     {
@@ -29,6 +29,7 @@
   </script>
 </head>
 <body>
+  <noscript><p class="noscript">Esta galería necesita JavaScript. <a href="/archivo">Ver el archivo de fotos</a>.</p></noscript>
   <!-- Lienzo WebGL de la galería 3D -->
   <div id="app" aria-label="Galería virtual 3D 365Fotos.es"></div>
 
@@ -75,7 +76,9 @@
         <span class="intro-btn-label">Entrar</span>
         <span class="intro-btn-line" aria-hidden="true"></span>
       </button>
+      <nav id="intro-years" class="intro-years" aria-label="Años" hidden></nav>
     </div>
+    <a class="intro-archive" href="/archivo">Archivo</a>
   </section>
 
   <!-- Minimapa circular superior derecho -->
@@ -226,7 +229,10 @@
           <span class="dp-label-date">1 ene</span>
         </div>
       </div>
+      <p class="dp-caption" hidden></p>
     </div>
+
+    <button class="dp-share" type="button" aria-label="Compartir esta foto">Compartir</button>
 
     <button class="dp-nav prev" type="button" aria-label="Obra anterior">
       <span class="nav-arm arm-a"></span>
@@ -264,6 +270,6 @@
     <div id="topdown-hover-pill" aria-hidden="true"></div>
   </div>
 
-  <script type="module" src="./js/main.js?v=18"></script>
+  <script type="module" src="/js/main.js?v=19"></script>
 </body>
 </html>

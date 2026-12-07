@@ -1,0 +1,159 @@
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: #000000;
+  color: #ffffff;
+  font-family: "Helvetica Neue", Helvetica, "Inter", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+body {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.a-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.a-brand {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.a-brand span {
+  font-size: 10px;
+  font-weight: 500;
+  vertical-align: super;
+  margin-left: 2px;
+}
+
+.a-years {
+  display: flex;
+  gap: 20px;
+}
+
+.a-years a,
+.a-foot a {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: rgba(255, 255, 255, 0.5);
+  transition: color 0.3s ease;
+}
+
+.a-years a:hover,
+.a-years a[aria-current="page"],
+.a-foot a:hover {
+  color: #ffffff;
+}
+
+.a-title {
+  margin-top: 88px;
+  font-size: 64px;
+  font-weight: 200;
+  letter-spacing: -0.02em;
+}
+
+.a-count {
+  margin-top: 6px;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.a-month {
+  margin-top: 64px;
+}
+
+.a-month h2 {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+  margin-bottom: 18px;
+}
+
+.a-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 18px 14px;
+}
+
+.a-grid a {
+  display: block;
+}
+
+.a-grid img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 100 / 143;
+  object-fit: cover;
+  background: #111111;
+  transition: opacity 0.3s ease;
+}
+
+.a-grid a:hover img {
+  opacity: 0.78;
+}
+
+.a-grid span {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.a-empty {
+  margin-top: 48px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 14px;
+}
+
+.a-foot {
+  display: flex;
+  gap: 24px;
+  margin-top: 96px;
+}
+
+@media (max-width: 640px) {
+  body {
+    padding: 20px 16px 48px;
+  }
+
+  .a-title {
+    margin-top: 56px;
+    font-size: 44px;
+  }
+
+  .a-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px 8px;
+  }
+}

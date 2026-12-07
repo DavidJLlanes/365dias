@@ -3,6 +3,11 @@
  * Reproduce MP3 reales si audio/manifest.json tiene useExternalFiles: true,
  * o sintetiza un ambiente minimalista mediante Web Audio API como respaldo.
  */
+// Las rutas del manifest son relativas a la raíz del sitio (la página puede estar en /2026/123)
+function absolutePath(p) {
+  return /^(\/|https?:)/.test(p) ? p : `/${p}`;
+}
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -18,7 +23,7 @@ export class AudioEngine {
 
   async init() {
     try {
-      const res = await fetch('./audio/manifest.json', { cache: 'no-store' });
+      const res = await fetch('/audio/manifest.json', { cache: 'no-store' });
       if (res.ok) {
         this.manifest = await res.json();
         this.useExternal = Boolean(this.manifest?.useExternalFiles);
@@ -126,7 +131,7 @@ export class AudioEngine {
     const files = this.manifest.files;
     ['ambient', 'air'].forEach((key) => {
       if (!files[key]) return;
-      const audio = new Audio(files[key]);
+      const audio = new Audio(absolutePath(files[key]));
       audio.loop = true;
       audio.volume = key === 'ambient' ? 0.42 : 0.2;
       audio.muted = this.isMuted;
@@ -139,7 +144,7 @@ export class AudioEngine {
     if (this.isMuted) return;
 
     if (this.useExternal && this.manifest?.files?.[type]) {
-      const sfx = new Audio(this.manifest.files[type]);
+      const sfx = new Audio(absolutePath(this.manifest.files[type]));
       sfx.volume = type === 'hover' ? 0.25 : 0.45;
       sfx.play().catch(() => {});
       return;

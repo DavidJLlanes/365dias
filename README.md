@@ -24,3 +24,32 @@ Galería circular 3D interactiva en español para **365Fotos.es** con Three.js, 
 ## Añadir audio (`/audio`)
 
 Configura `audio/manifest.json` (`"useExternalFiles": true` y ruta del MP3 como `"ambient": "audio/ambient.mp3"`). Las pistas con valor `null` usan automáticamente la síntesis minimalista de Web Audio API.
+
+## Años
+
+Cada año tiene su propia sala. Las fotos de 2026 están en `images/`; las de los años siguientes, en `images/AAAA/` (por ejemplo `images/2027/0001.webp`). En `/admin` aparece un selector de año en cuanto hay más de uno, y el año en curso se abre por defecto. La portada muestra los años con fotos y entra en el más reciente.
+
+## Enlaces, archivo y RSS
+
+- `/2026/123` abre la galería directamente en esa foto. El servidor rellena el título, la descripción y la imagen para que el enlace se vea bien al compartirlo (WhatsApp, redes, iMessage…).
+- `/archivo` (y `/archivo/2027`) es una cuadrícula sencilla por meses, útil para buscadores y móviles sin WebGL.
+- `/rss.xml` publica las últimas 30 fotos. También hay `/sitemap.xml` y `/robots.txt`.
+- Define `SITE_URL` si el dominio no es `https://365fotos.es`.
+- nginx debe pasar todas las rutas a Node (no solo `/`), para que funcionen `/2026/123`, `/archivo` y `/rss.xml`.
+
+## Miniaturas, textos y borrado (`/admin`)
+
+- Al guardar una foto, el panel genera también una miniatura (`thumbs/`, 200 × 286) para la vista cenital y el archivo, y una imagen para compartir (`og/`, 1200 × 630). Las fotos subidas antes se completan solas al abrir el panel.
+- Cada foto puede llevar un texto corto (hasta 280 caracteres) que se ve en la vista de detalle.
+- El botón «Eliminar foto» del estudio pide una segunda pulsación para confirmar.
+
+## Visitas
+
+El servidor cuenta las visitas de la galería y las fotos más vistas en `data/stats.json`, sin cookies ni datos personales. Se ven al final de `/admin`.
+
+## Copias de seguridad
+
+- En `/admin`, «Descargar copia» baja un `.tar.gz` con `images/` y `data/`.
+- En el VPS, `scripts/backup-fotos.sh` hace una copia diaria con fecha y guarda 14 días. Para programarla: `crontab -e` y añadir
+  `0 4 * * * /var/www/365fotos.es/scripts/backup-fotos.sh >> /var/log/365fotos-backup.log 2>&1`.
+  Con `BACKUP_REMOTE=usuario@servidor:/ruta` además la copia sale del VPS.

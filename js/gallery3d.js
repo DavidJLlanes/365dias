@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=18';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=18';
-import { createGallerySpotlights } from './spotlights.js?v=18';
-import { createGalleryCeiling } from './ceiling.js?v=18';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=18';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=19';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=19';
+import { createGallerySpotlights } from './spotlights.js?v=19';
+import { createGalleryCeiling } from './ceiling.js?v=19';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=19';
 
 const TWO_PI = Math.PI * 2;
 
@@ -335,7 +335,7 @@ export class Gallery3D {
       group.add(shadowMesh);
 
       this.scene.add(group);
-      this.paintings.push({ dayIndex, theta, group, artMesh, artMat, loaded: false });
+      this.paintings.push({ dayIndex, theta, group, artMesh, artMat, level: 0, loadingLevel: 0 });
       this.paintingMeshes.push(artMesh);
     }
 
@@ -351,14 +351,23 @@ export class Gallery3D {
     }
   }
 
-  ensureDayLoaded(dayIndex) {
+  /**
+   * Pone la textura de un cuadro. 'thumb' (miniatura) basta para la vista cenital y los
+   * cuadros lejanos; 'full' se pide para los cercanos a la cámara.
+   */
+  ensureDayLoaded(dayIndex, quality = 'full') {
     const item = this.paintings[dayIndex - 1];
-    if (!item || item.loaded) return Promise.resolve();
-    item.loaded = true;
-    return this.textureManager.loadDayTexture(dayIndex).then((tex) => {
+    const want = quality === 'thumb' ? 1 : 2;
+    if (!item || item.level >= want || item.loadingLevel >= want) return Promise.resolve();
+    item.loadingLevel = want;
+    const generation = item.generation || 0;
+    return this.textureManager.loadDayTexture(dayIndex, quality).then((tex) => {
+      if (generation !== (item.generation || 0) || item.level >= want) return;
       item.artMat.map = tex;
       item.artMat.color.setHex(0xffffff);
       item.artMat.needsUpdate = true;
+      item.level = want;
+      if (want === 2) this.textureManager.releaseThumb(dayIndex);
     });
   }
 
@@ -367,7 +376,9 @@ export class Gallery3D {
     for (const dayIndex of days) {
       const item = this.paintings[dayIndex - 1];
       if (!item) continue;
-      item.loaded = false;
+      item.level = 0;
+      item.loadingLevel = 0;
+      item.generation = (item.generation || 0) + 1;
     }
     for (const dayIndex of days) {
       this.ensureDayLoaded(dayIndex);
@@ -390,8 +401,8 @@ export class Gallery3D {
       while (cursor < total && processed < 4 && performance.now() - start < 4.5) {
         const item = this.paintings[cursor];
         cursor++;
-        if (item && !item.loaded) {
-          this.ensureDayLoaded(item.dayIndex);
+        if (item && item.loadingLevel < 1) {
+          this.ensureDayLoaded(item.dayIndex, 'thumb');
           processed++;
         }
       }
@@ -409,7 +420,7 @@ export class Gallery3D {
   }
 
   ensureAllLoaded(onProgress) {
-    const remaining = this.paintings.filter((p) => !p.loaded);
+    const remaining = this.paintings.filter((p) => p.level < 1);
     if (remaining.length === 0) {
       onProgress?.(100);
       return Promise.resolve();
@@ -418,10 +429,10 @@ export class Gallery3D {
     return new Promise((resolve) => {
       let idx = 0;
       const step = () => {
-        const batchSize = this.isTransitioning ? 2 : 6;
+        const batchSize = this.isTransitioning ? 4 : 12;
         const slice = remaining.slice(idx, idx + batchSize);
         idx += batchSize;
-        Promise.all(slice.map((p) => this.ensureDayLoaded(p.dayIndex))).then(() => {
+        Promise.all(slice.map((p) => this.ensureDayLoaded(p.dayIndex, 'thumb'))).then(() => {
           onProgress?.(this.textureManager.getProgressPercent());
           if (idx < remaining.length) {
             requestAnimationFrame(step);
@@ -442,9 +453,19 @@ export class Gallery3D {
     }
     this.isTransitioning = false;
     this.isFlightControlled = false;
+    this.wallSlideVel = 0;
   }
 
-  enterGalleryFromIntro() {
+  /**
+   * Entrada cinematográfica frente al cuadro del día indicado (el último subido por defecto).
+   * Con openDetail abre además la vista de detalle al terminar (enlaces a una foto).
+   */
+  enterGalleryFromIntro(day = 1, { openDetail = false } = {}) {
+    const total = GALLERY_CONFIG.totalDays;
+    const startDay = ((Math.round(day) - 1) % total + total) % total + 1;
+    const theta = ((startDay - 1) / total) * TWO_PI;
+    const sinT = Math.sin(theta);
+    const cosT = Math.cos(theta);
     this.killActiveTween();
     this.mode = 'gallery';
     this.isTransitioning = true;
@@ -452,24 +473,24 @@ export class Gallery3D {
     this.velPitch = 0;
     this.roll = 0;
     this.targetFov = this.baseFov;
-    this.activeDay = 1;
-    this.preloadNearDay(1, 14);
+    this.activeDay = startDay;
+    this.preloadNearDay(startDay, 14);
 
     // Entrada cinematográfica dentro de la sala de exposiciones frente al arco inicial
     const R = GALLERY_CONFIG.ringRadius;
     const entryDist = Math.max(10.5, this.getResponsiveWallDistance() * 1.35);
-    const startZ = -(R - Math.min(34, entryDist + 15));
-    const endZ = -(R - entryDist);
+    // Distancia al centro de la sala: se recorre en línea recta hacia el cuadro
+    const startR = R - Math.min(34, entryDist + 15);
+    const endR = R - entryDist;
 
     const state = {
-      x: 0,
+      r: startR,
       y: 0.95,
-      z: startZ,
-      yaw: 0,
+      yaw: -theta,
       pitch: -0.03,
       fov: 51.5
     };
-    this.camPos.set(state.x, state.y, state.z);
+    this.camPos.set(state.r * sinT, state.y, -state.r * cosT);
     this.targetCamPos.copy(this.camPos);
     this.yaw = state.yaw;
     this.targetYaw = state.yaw;
@@ -479,16 +500,14 @@ export class Gallery3D {
     this.camera.updateProjectionMatrix();
 
     this.activeCamTween = gsap.to(state, {
-      x: 0,
+      r: endR,
       y: 0,
-      z: endZ,
-      yaw: 0,
       pitch: 0,
       fov: this.baseFov,
       duration: 2.0,
       ease: 'power3.out',
       onUpdate: () => {
-        this.camPos.set(state.x, state.y, state.z);
+        this.camPos.set(state.r * sinT, state.y, -state.r * cosT);
         this.targetCamPos.copy(this.camPos);
         this.yaw = state.yaw;
         this.targetYaw = state.yaw;
@@ -500,8 +519,12 @@ export class Gallery3D {
       onComplete: () => {
         this.isTransitioning = false;
         this.activeCamTween = null;
+        if (openDetail && this.mode === 'gallery') {
+          this.openDetail(startDay, false);
+        }
       }
     });
+    this.reportDayChange(startDay);
   }
 
   returnToIntro() {
@@ -961,20 +984,15 @@ export class Gallery3D {
       }
 
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      const currentTheta = Math.atan2(this.targetCamPos.x, -this.targetCamPos.z);
-      const angularStep = delta * 0.00052;
-      const nextTheta = currentTheta + angularStep;
-      const wallR = Math.min(R - 5.4, Math.max(r, R - this.getResponsiveWallDistance()));
-
-      this.targetCamPos.x = wallR * Math.sin(nextTheta);
-      this.targetCamPos.z = -wallR * Math.cos(nextTheta);
-      this.targetYaw = -nextTheta;
+      this.slideAlongWall(delta * 0.00052);
     };
 
     dom.addEventListener('wheel', this.onWheel, { passive: false });
 
     this.onPointerDown = (e) => {
       if (this.mode === 'intro') return;
+      this.isTouch = e.pointerType === 'touch';
+      this.wallSlideVel = 0;
       this.isDragging = true;
       this.pointerMoved = false;
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -1009,6 +1027,15 @@ export class Gallery3D {
         this.callbacks.onUserMove?.();
       }
 
+      // En pantallas táctiles, cerca del muro, deslizar recorre la pared siguiendo al dedo
+      if (this.isTouch && this.isNearWall()) {
+        if (!this.pointerMoved) return;
+        const step = -dx * 0.00026;
+        this.slideAlongWall(step);
+        this.wallSlideVel = step;
+        return;
+      }
+
       const yawImpulse = dx * 0.0032;
       const pitchImpulse = dy * 0.0024;
       this.targetYaw += yawImpulse;
@@ -1017,9 +1044,19 @@ export class Gallery3D {
       this.velPitch = pitchImpulse * 12;
     };
 
-    this.onPointerUp = () => {
+    this.onPointerUp = (e) => {
       if (!this.isDragging) return;
       this.isDragging = false;
+
+      // Vista de detalle táctil: deslizar a los lados cambia de foto
+      if (this.mode === 'detail' && this.isTouch && e) {
+        const dx = e.clientX - this.pointerDownPos.x;
+        const dy = e.clientY - this.pointerDownPos.y;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          this.stepDetail(dx < 0 ? 1 : -1);
+        }
+        return;
+      }
 
       if (this.pointerMoved) return;
 
@@ -1044,6 +1081,25 @@ export class Gallery3D {
     dom.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
+  }
+
+  /** Cámara cerca del muro: la rueda y el dedo desplazan a lo largo de la pared. */
+  isNearWall() {
+    const r = Math.hypot(this.targetCamPos.x, this.targetCamPos.z);
+    return r >= GALLERY_CONFIG.ringRadius - 22;
+  }
+
+  /** Desliza la cámara por el arco paralelo al muro (angularStep en radianes). */
+  slideAlongWall(angularStep) {
+    const R = GALLERY_CONFIG.ringRadius;
+    const r = Math.hypot(this.targetCamPos.x, this.targetCamPos.z);
+    const currentTheta = Math.atan2(this.targetCamPos.x, -this.targetCamPos.z);
+    const nextTheta = currentTheta + angularStep;
+    const wallR = Math.min(R - 5.4, Math.max(r, R - this.getResponsiveWallDistance()));
+
+    this.targetCamPos.x = wallR * Math.sin(nextTheta);
+    this.targetCamPos.z = -wallR * Math.cos(nextTheta);
+    this.targetYaw = -nextTheta;
   }
 
   pickPainting() {
@@ -1099,6 +1155,12 @@ export class Gallery3D {
     }
     if (this.keys.has('ArrowDown')) {
       this.targetPitch = Math.max(-0.35, this.targetPitch - rotSpeed * 0.5);
+    }
+
+    // Inercia del deslizamiento táctil por la pared
+    if (!this.isDragging && Math.abs(this.wallSlideVel || 0) > 0.00002) {
+      this.slideAlongWall(this.wallSlideVel);
+      this.wallSlideVel *= Math.exp(-4.2 * dt);
     }
 
     // Inercia suave tras soltar el arrastre
