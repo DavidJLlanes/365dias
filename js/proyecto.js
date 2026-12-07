@@ -29,6 +29,9 @@ export class ProjectPage {
     this.baseTitle = document.title;
 
     this.bind();
+    window.addEventListener('resize', () => {
+      if (this.isOpen) this.fit();
+    });
 
     const boot = window.__365__ || {};
     if (boot.page === 'proyecto' || window.location.pathname.replace(/\/+$/, '') === PATH) {
@@ -138,8 +141,8 @@ export class ProjectPage {
     }
     if (!this.isOpen) return;
 
-    this.scrollEl.scrollTop = 0;
     this.root.hidden = false;
+    this.fit();
     this.root.inert = false;
     this.root.setAttribute('aria-hidden', 'false');
     void this.root.offsetWidth;
@@ -176,6 +179,24 @@ export class ProjectPage {
     this.lastFocus?.focus?.({ preventScroll: true });
   }
 
+  /** Todo en una pantalla: si el contenido no cabe, reduce --pj-fit hasta que quepa. */
+  fit() {
+    const el = this.scrollEl;
+    el.style.setProperty('--pj-fit', '1');
+    let fit = 1;
+    // Medidas sin transform (la entrada escalonada desplaza los bloques unos píxeles)
+    const inner = this.root.querySelector('.pj-inner');
+    const foot = this.root.querySelector('.pj-foot');
+    const overflows = () => {
+      const last = this.textEl.offsetTop + this.textEl.offsetHeight;
+      return last > inner.offsetTop + inner.clientHeight + 1 || foot.offsetTop + foot.offsetHeight > el.clientHeight + 1;
+    };
+    for (let i = 0; i < 12 && overflows() && fit > 0.55; i++) {
+      fit -= 0.04;
+      el.style.setProperty('--pj-fit', fit.toFixed(2));
+    }
+  }
+
   openLegal() {
     if (this.legalOpen) return;
     this.legalOpen = true;
@@ -185,6 +206,7 @@ export class ProjectPage {
     this.legal.inert = false;
     this.legal.setAttribute('aria-hidden', 'false');
     this.root.inert = true;
+    this.root.classList.add('has-legal');
     void this.legal.offsetWidth;
     requestAnimationFrame(() => {
       this.legal.classList.add('is-open');
@@ -197,6 +219,7 @@ export class ProjectPage {
     this.legalOpen = false;
     this.legal.classList.remove('is-open');
     this.legal.inert = true;
+    this.root.classList.remove('has-legal');
     this.legal.setAttribute('aria-hidden', 'true');
     if (this.isOpen) {
       this.root.inert = false;
