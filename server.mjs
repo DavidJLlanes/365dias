@@ -12,6 +12,10 @@ const ROOT_DIR = __dirname;
 const IMAGES_DIR = path.join(ROOT_DIR, 'images');
 const DATA_DIR = path.join(ROOT_DIR, 'data');
 const STATS_PATH = path.join(DATA_DIR, 'stats.json');
+const SCHEDULE_PATH = path.join(DATA_DIR, 'schedule.json');
+const PROYECTO_PATH = path.join(DATA_DIR, 'proyecto.json');
+const PROYECTO_PHOTO = path.join(IMAGES_DIR, 'proyecto.webp');
+const PROYECTO_DEFAULT_PHOTO = path.join(IMAGES_DIR, 'proyecto-retrato.webp');
 const INDEX_PATH = path.join(ROOT_DIR, 'index.html');
 
 const HOST = process.env.HOST || '127.0.0.1';
@@ -29,6 +33,13 @@ const BASE_YEAR = 2027;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_VARIANT_BYTES = 2 * 1024 * 1024;
 const MAX_CAPTION_CHARS = 280;
+const MAX_PROYECTO_CHARS = 4000;
+const DEFAULT_PROYECTO_TEXT = [
+  'Llevo más de quince años mirando el mundo a través de una cámara.',
+  'Lo que empezó como una curiosidad se convirtió, con el tiempo, en una forma de estar: más atenta, más lenta, pendiente de la luz y de aquello que casi nadie se detiene a mirar.',
+  '365Fotos nace de una idea sencilla: una fotografía cada día, durante un año entero. Cada imagen se cuelga en esta sala el día que le corresponde, hasta cerrar el círculo.',
+  'No es un archivo ni un catálogo. Es un diario hecho de luz.'
+].join('\n\n');
 const SUPPORTED_EXTS = ['.webp', '.jpg', '.jpeg', '.png'];
 const MONTHS_SHORT = [
   'ene', 'feb', 'mar', 'abr', 'may', 'jun',
@@ -159,6 +170,34 @@ function isValidDay(year, day) {
 
 const manifests = new Map();
 
+/* Publicación programada: data/schedule.json guarda, por año y día, cuándo se publica cada foto (ms). */
+let schedule = null;
+
+async function loadSchedule() {
+  if (!schedule) schedule = await readJsonFile(SCHEDULE_PATH, {});
+  return schedule;
+}
+
+async function setPublishAt(year, day, publishAt) {
+  const data = await loadSchedule();
+  const key = String(year);
+  if (publishAt && publishAt > Date.now()) {
+    data[key] = data[key] || {};
+    data[key][day] = publishAt;
+  } else if (data[key]) {
+    delete data[key][day];
+    if (Object.keys(data[key]).length === 0) delete data[key];
+  }
+  await fsp.mkdir(DATA_DIR, { recursive: true });
+  await fsp.writeFile(SCHEDULE_PATH, JSON.stringify(data, null, 2) + '\n', 'utf8');
+}
+
+async function getPublishAt(year, day) {
+  const data = await loadSchedule();
+  const t = Number(data[String(year)]?.[day]);
+  return Number.isFinite(t) && t > 0 ? t : null;
+}
+
 async function readJsonFile(filePath, fallback) {
   try {
     return JSON.parse(await fsp.readFile(filePath, 'utf8'));
@@ -199,6 +238,8 @@ async function scanAndSyncManifest(year) {
   const thumbs = await listDayFiles(path.join(dir, 'thumbs'), ['.webp']);
   const ogs = await listDayFiles(path.join(dir, 'og'), ['.jpg']);
   const captions = await readJsonFile(path.join(dir, 'captions.json'), {});
+  const yearSchedule = (await loadSchedule())[String(year)] || {};
+  const now = Date.now();
 
   const filesByDay = {};
   const timestampsByDay = {};
@@ -207,10 +248,14 @@ async function scanAndSyncManifest(year) {
   const ogByDay = {};
   const captionsByDay = {};
   const availableDays = [];
+  // Fotos subidas que aún esperan su hora: el panel las ve, el público no
+  const pending = new Map();
 
   for (let d = 1; d <= total; d++) {
     const p = photos[d];
     if (!p) continue;
+    const publishAt = Number(yearSchedule[d]);
+    if (Number.isFinite(publishAt) && publishAt > now) pending.set(d, publishAt);
     availableDays.push(d);
     filesByDay[d] = `${rel}/${p.entry}`;
     timestampsByDay[d] = p.mtime;
@@ -228,7 +273,7 @@ async function scanAndSyncManifest(year) {
   }
 
   const customShadow = fs.existsSync(path.join(IMAGES_DIR, 'shadow.png'));
-  const manifest = {
+  const full = {
     year,
     totalDays: total,
     mode: availableDays.length > 0 ? 'custom' : 'placeholder',
@@ -243,9 +288,23 @@ async function scanAndSyncManifest(year) {
     updatedAt: new Date().toISOString()
   };
 
+  // Versión pública: sin las fotos programadas que aún no han llegado a su hora
+  const manifest = { ...full };
+  if (pending.size > 0) {
+    const omit = (obj) => Object.fromEntries(Object.entries(obj).filter(([d]) => !pending.has(Number(d))));
+    manifest.availableDays = availableDays.filter((d) => !pending.has(d));
+    manifest.mode = manifest.availableDays.length > 0 ? 'custom' : 'placeholder';
+    manifest.filesByDay = omit(filesByDay);
+    manifest.timestampsByDay = omit(timestampsByDay);
+    manifest.thumbsByDay = omit(thumbsByDay);
+    manifest.ogByDay = omit(ogByDay);
+    manifest.captionsByDay = omit(captionsByDay);
+  }
+
   await fsp.writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-  manifests.set(year, { manifest, sizesByDay });
-  return { manifest, sizesByDay };
+  const entry = { manifest, full, sizesByDay, pending };
+  manifests.set(year, entry);
+  return entry;
 }
 
 async function getManifest(year) {
@@ -376,7 +435,7 @@ function yearFromQuery(reqUrl) {
 }
 
 async function handleApiPhotosList(res, year) {
-  const { manifest, sizesByDay } = await scanAndSyncManifest(year);
+  const { full: manifest, sizesByDay, pending } = await scanAndSyncManifest(year);
   const total = manifest.totalDays;
   const occupied = new Set(manifest.availableDays);
 
@@ -404,7 +463,8 @@ async function handleApiPhotosList(res, year) {
       hasOg: Boolean(manifest.ogByDay[d]),
       caption: manifest.captionsByDay[d] || '',
       sizeBytes: sizesByDay[d] || 0,
-      updatedAt
+      updatedAt,
+      publishAt: pending.get(d) || null
     });
   }
 
@@ -415,6 +475,8 @@ async function handleApiPhotosList(res, year) {
     uploadedCount: manifest.availableDays.length,
     nextEmptyDay: nextEmptyDay || 1,
     todayDay: getTodayDayIndex(year),
+    scheduledCount: pending.size,
+    timeZone: TIME_ZONE,
     photos
   });
 }
@@ -449,7 +511,12 @@ async function writeCaption(year, day, text) {
   await fsp.writeFile(file, JSON.stringify(captions, null, 2) + '\n', 'utf8');
 }
 
-async function handleApiPhotoUpload(req, res, year, day) {
+function parsePublishAt(value) {
+  const t = Number.parseInt(String(value ?? ''), 10);
+  return Number.isFinite(t) && t > 0 ? t : null;
+}
+
+async function handleApiPhotoUpload(req, res, year, day, publishAt) {
   const body = await readRequestBody(req, MAX_UPLOAD_BYTES);
   if (!isValidWebpBuffer(body)) {
     sendJson(res, 400, { error: 'Formato inválido: la imagen debe enviarse en WebP.' });
@@ -461,9 +528,10 @@ async function handleApiPhotoUpload(req, res, year, day) {
   await removeDayImageFiles(year, day);
 
   const filename = `${pad4(day)}.webp`;
+  await setPublishAt(year, day, publishAt);
   await fsp.writeFile(path.join(dir, filename), body);
 
-  const { manifest, sizesByDay } = await scanAndSyncManifest(year);
+  const { full: manifest, sizesByDay, pending } = await scanAndSyncManifest(year);
   const updatedAt = manifest.timestampsByDay[day] || Date.now();
 
   sendJson(res, 200, {
@@ -474,13 +542,14 @@ async function handleApiPhotoUpload(req, res, year, day) {
     url: `/${yearDirRel(year)}/${filename}?v=${updatedAt}`,
     sizeBytes: sizesByDay[day] || body.length,
     updatedAt,
+    publishAt: pending.get(day) || null,
     uploadedCount: manifest.availableDays.length
   });
 }
 
 async function handleApiVariantUpload(req, res, year, day, kind) {
-  const { manifest } = await getManifest(year);
-  if (!manifest.filesByDay[day]) {
+  const { full } = await getManifest(year);
+  if (!full.filesByDay[day]) {
     sendJson(res, 400, { error: 'Ese día no tiene foto.' });
     return;
   }
@@ -517,16 +586,88 @@ async function handleApiCaption(req, res, year, day) {
   sendJson(res, 200, { ok: true, year, day, caption: text });
 }
 
+async function handleApiSchedule(req, res, year, day) {
+  const { full } = await getManifest(year);
+  if (!full.filesByDay[day]) {
+    sendJson(res, 400, { error: 'Ese día no tiene foto.' });
+    return;
+  }
+  let publishAt = null;
+  try {
+    publishAt = parsePublishAt(JSON.parse((await readRequestBody(req, 1024)).toString('utf8') || '{}').publishAt);
+  } catch {
+    sendJson(res, 400, { error: 'Fecha no válida.' });
+    return;
+  }
+  await setPublishAt(year, day, publishAt);
+  const { pending } = await scanAndSyncManifest(year);
+  sendJson(res, 200, { ok: true, year, day, publishAt: pending.get(day) || null });
+}
+
 async function handleApiPhotoDelete(res, year, day) {
   await removeDayImageFiles(year, day);
   await writeCaption(year, day, '');
-  const { manifest } = await scanAndSyncManifest(year);
+  await setPublishAt(year, day, null);
+  const { full: manifest } = await scanAndSyncManifest(year);
   sendJson(res, 200, {
     ok: true,
     year,
     day,
     uploadedCount: manifest.availableDays.length
   });
+}
+
+/* --------------------------------------------------------------------------
+   El Proyecto: texto (data/proyecto.json) y retrato (images/proyecto.webp)
+   -------------------------------------------------------------------------- */
+
+async function readProyecto() {
+  const saved = await readJsonFile(PROYECTO_PATH, {});
+  const text = typeof saved.text === 'string' && saved.text.trim() ? saved.text.trim() : DEFAULT_PROYECTO_TEXT;
+  let photo = null;
+  try {
+    const stat = await fsp.stat(PROYECTO_PHOTO);
+    photo = `/images/proyecto.webp?v=${Math.round(stat.mtimeMs)}`;
+  } catch {
+    // Sin retrato subido desde el panel: el que va con la web
+    try {
+      const stat = await fsp.stat(PROYECTO_DEFAULT_PHOTO);
+      photo = `/images/proyecto-retrato.webp?v=${Math.round(stat.mtimeMs)}`;
+    } catch {
+      // Sin retrato
+    }
+  }
+  return { text, photo, isDefault: text === DEFAULT_PROYECTO_TEXT };
+}
+
+async function handleApiProyectoText(req, res) {
+  let text = '';
+  try {
+    text = String(JSON.parse((await readRequestBody(req, 32 * 1024)).toString('utf8') || '{}').text || '');
+  } catch {
+    sendJson(res, 400, { error: 'Texto no válido.' });
+    return;
+  }
+  // Conserva los párrafos (líneas en blanco) y limpia el resto
+  text = text.replace(/\r/g, '').split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n');
+  if ([...text].length > MAX_PROYECTO_CHARS) {
+    sendJson(res, 400, { error: `Máximo ${MAX_PROYECTO_CHARS} caracteres.` });
+    return;
+  }
+  await fsp.mkdir(DATA_DIR, { recursive: true });
+  await fsp.writeFile(PROYECTO_PATH, JSON.stringify({ text }, null, 2) + '\n', 'utf8');
+  sendJson(res, 200, await readProyecto());
+}
+
+async function handleApiProyectoPhoto(req, res) {
+  const body = await readRequestBody(req, MAX_UPLOAD_BYTES);
+  if (!isValidWebpBuffer(body)) {
+    sendJson(res, 400, { error: 'El retrato debe enviarse en WebP.' });
+    return;
+  }
+  await fsp.mkdir(IMAGES_DIR, { recursive: true });
+  await fsp.writeFile(PROYECTO_PHOTO, body);
+  sendJson(res, 200, await readProyecto());
 }
 
 /** Copia de seguridad: descarga images/ y data/ en un .tar.gz. */
@@ -659,7 +800,7 @@ function absoluteUrl(relPath) {
   return `${SITE_URL}/${String(relPath).replace(/^\/+/, '')}`;
 }
 
-async function buildPageMeta(year, day) {
+async function buildPageMeta(year, day, page = null) {
   const { manifest } = await getManifest(year);
   const years = await publicYears();
   let title = `${SITE_NAME} — Una foto cada día`;
@@ -681,6 +822,10 @@ async function buildPageMeta(year, day) {
       imageW = 1000;
       imageH = 1430;
     }
+  } else if (page === 'proyecto') {
+    urlPath = '/proyecto';
+    title = `El Proyecto — ${SITE_NAME}`;
+    description = 'Una fotografía cada día durante un año. El proyecto de David, fotógrafo en León.';
   } else if (year !== BASE_YEAR || years.length > 1) {
     title = `${year} — ${SITE_NAME}`;
   }
@@ -690,7 +835,8 @@ async function buildPageMeta(year, day) {
     year,
     day: day || null,
     years,
-    totalDays: manifest.totalDays
+    totalDays: manifest.totalDays,
+    page
   };
 
   const tags = [
@@ -713,9 +859,9 @@ async function buildPageMeta(year, day) {
   return tags.join('\n  ');
 }
 
-async function servePage(res, method, year, day = null) {
+async function servePage(res, method, year, day = null, page = null) {
   const template = await getIndexTemplate();
-  const meta = await buildPageMeta(year, day);
+  const meta = await buildPageMeta(year, day, page);
   const html = template.replace(/<!--SEO:START-->[\s\S]*?<!--SEO:END-->/, meta);
   if (method === 'HEAD') {
     res.writeHead(200, { 'Content-Type': MIME_TYPES['.html'], 'Cache-Control': 'no-store' });
@@ -834,7 +980,7 @@ ${xmlItems}
 }
 
 async function serveSitemap(res) {
-  const urls = [`${SITE_URL}/`];
+  const urls = [`${SITE_URL}/`, `${SITE_URL}/proyecto`];
   for (const y of await publicYears()) {
     const { manifest } = await getManifest(y);
     urls.push(`${SITE_URL}/${y}`, `${SITE_URL}/archivo/${y}`);
@@ -865,6 +1011,17 @@ function isPublicPath(relPath) {
   if (parts.some((p) => p === '' || p.startsWith('.'))) return false;
   if (parts.length === 1) return PUBLIC_FILES.has(parts[0]);
   return PUBLIC_DIRS.includes(parts[0]);
+}
+
+/** Fotos programadas (y sus miniaturas) no se sirven hasta su hora; los textos van solo en el manifest. */
+async function isHiddenImage(relPath) {
+  if (/^images\/(?:\d{4}\/)?captions\.json$/.test(relPath)) return true;
+  const m = relPath.match(/^images\/(?:(\d{4})\/)?(?:thumbs\/|og\/)?(\d{4})\.[a-z]+$/i);
+  if (!m) return false;
+  const year = m[1] ? Number.parseInt(m[1], 10) : BASE_YEAR;
+  if (!isKnownYear(year)) return false;
+  const { pending } = await getManifest(year);
+  return pending.has(Number.parseInt(m[2], 10));
 }
 
 async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false) {
@@ -961,6 +1118,21 @@ const server = http.createServer(async (req, res) => {
         handleApiBackup(res);
         return;
       }
+      if (pathname === '/api/admin/proyecto' && (method === 'PUT' || method === 'POST')) {
+        await handleApiProyectoText(req, res);
+        return;
+      }
+      if (pathname === '/api/admin/proyecto/foto') {
+        if (method === 'PUT' || method === 'POST') {
+          await handleApiProyectoPhoto(req, res);
+          return;
+        }
+        if (method === 'DELETE') {
+          await removeIfExists(PROYECTO_PHOTO);
+          sendJson(res, 200, await readProyecto());
+          return;
+        }
+      }
 
       const year = yearFromQuery(reqUrl);
       if (!isKnownYear(year)) {
@@ -973,7 +1145,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption))?$/);
+      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption|schedule))?$/);
       if (photoMatch) {
         const day = Number.parseInt(photoMatch[1], 10);
         const sub = photoMatch[2] || null;
@@ -982,7 +1154,11 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         if (!sub && (method === 'POST' || method === 'PUT')) {
-          await handleApiPhotoUpload(req, res, year, day);
+          await handleApiPhotoUpload(req, res, year, day, parsePublishAt(reqUrl.searchParams.get('publishAt')));
+          return;
+        }
+        if (sub === 'schedule' && (method === 'POST' || method === 'PUT')) {
+          await handleApiSchedule(req, res, year, day);
           return;
         }
         if (!sub && method === 'DELETE') {
@@ -999,6 +1175,11 @@ const server = http.createServer(async (req, res) => {
         }
       }
       sendJson(res, 405, { error: 'Método no permitido' });
+      return;
+    }
+
+    if (pathname === '/api/proyecto' && (method === 'GET' || method === 'HEAD')) {
+      sendJson(res, 200, await readProyecto());
       return;
     }
 
@@ -1035,6 +1216,11 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === '/proyecto' || pathname === '/proyecto/') {
+      await servePage(res, method, await defaultPublicYear(), null, 'proyecto');
+      return;
+    }
+
     const archiveMatch = pathname.match(/^\/archivo(?:\/(\d{4}))?\/?$/);
     if (archiveMatch) {
       const year = archiveMatch[1] ? Number.parseInt(archiveMatch[1], 10) : await defaultPublicYear();
@@ -1060,7 +1246,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     const relPath = pathname.replace(/^\/+/, '');
-    if (!isPublicPath(relPath)) {
+    if (!isPublicPath(relPath) || (await isHiddenImage(relPath))) {
       notFound(res);
       return;
     }
@@ -1080,6 +1266,19 @@ for (const year of adminYears()) {
   await scanAndSyncManifest(year);
 }
 await loadStats();
+
+// Publicación programada: cuando llega la hora de una foto, se rehace el manifest público
+setInterval(() => {
+  const now = Date.now();
+  for (const [year, { pending }] of manifests) {
+    for (const t of pending.values()) {
+      if (t <= now) {
+        scanAndSyncManifest(year).catch(() => {});
+        break;
+      }
+    }
+  }
+}, 15000).unref();
 
 const shutdown = () => {
   flushStats().finally(() => process.exit(0));

@@ -1,11 +1,12 @@
-import { AudioEngine } from './audio.js?v=28';
-import { Gallery3D } from './gallery3d.js?v=28';
-import { PaintingTextureManager } from './textures.js?v=28';
-import { GalleryUI } from './ui.js?v=28';
-import { CalendarView } from './calendar.js?v=28';
-import { PhotoViewer } from './viewer.js?v=28';
-import { initCustomCursor } from './cursor.js?v=28';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=28';
+import { AudioEngine } from './audio.js?v=29';
+import { Gallery3D } from './gallery3d.js?v=29';
+import { PaintingTextureManager } from './textures.js?v=29';
+import { GalleryUI } from './ui.js?v=29';
+import { CalendarView } from './calendar.js?v=29';
+import { PhotoViewer } from './viewer.js?v=29';
+import { initCustomCursor } from './cursor.js?v=29';
+import { ProjectPage } from './proyecto.js?v=29';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=29';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {
@@ -57,6 +58,8 @@ async function bootstrap() {
   const textureManager = new PaintingTextureManager();
 
   initCustomCursor();
+  // El Proyecto no depende de la sala: se abre al momento si se entra por /proyecto
+  new ProjectPage({ audio });
 
   // La serif del título 3D se dibuja en un canvas: hay que tenerla cargada antes (máx. 1,5 s)
   const fontsReady = document.fonts

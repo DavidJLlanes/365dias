@@ -91,6 +91,8 @@ export const GALLERY_CONFIG = {
   // Distancias de cámara
   centerOffsetRadius: 11.5,
   wallViewDistance: 6.2,
+  // Distancia extra (sobre la de vista frente al muro) a la que un cuadro aún se puede abrir con un clic
+  clickReach: 5.5,
   detailViewDistance: 4.95,
   topDownHeight: 430,
 
