@@ -1,6 +1,5 @@
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
-import { RedesPanel } from '/js/admin-redes.js?v=2';
 
 const OUT_W = GALLERY_CONFIG.photoExportWidth || 1000;
 const OUT_H = GALLERY_CONFIG.photoExportHeight || 1430;
@@ -10,11 +9,6 @@ const THUMB_W = 200;
 const THUMB_H = 286;
 const OG_W = 1200;
 const OG_H = 630;
-// Instagram admite de 4:5 a 1,91:1: la foto (más alta que 4:5) va entera sobre un fondo blanco, sin recortar
-const IG_W = 1080;
-const IG_H = 1350;
-const IG_MARGIN = 40;
-const IG_BG = '#ffffff';
 
 /**
  * Lee la respuesta del servidor como JSON. Si llega otra cosa (página de error de nginx por
@@ -68,7 +62,6 @@ class AdminApp {
     this.loadPhotos(true).then(() => this.backfillVariants());
     this.loadStats();
     this.loadProyecto();
-    this.redes = new RedesPanel(this);
   }
 
   readYearFromUrl() {
@@ -408,7 +401,6 @@ class AdminApp {
       this.renderYearSelect();
 
       this.photos = data.photos || [];
-      this.redes?.onPhotos();
       this.nextEmptyDay = data.nextEmptyDay || 1;
       this.todayDay = data.todayDay || 1;
 
@@ -512,29 +504,6 @@ class AdminApp {
         canvasToWebp(canvas, 0.8).then(resolve, () => resolve(null));
         return;
       }
-      if (kind === 'ig') {
-        canvas.width = IG_W;
-        canvas.height = IG_H;
-        ctx.fillStyle = IG_BG;
-        ctx.fillRect(0, 0, IG_W, IG_H);
-        const iw = image.naturalWidth || image.width || OUT_W;
-        const ih = image.naturalHeight || image.height || OUT_H;
-        const scale = Math.min((IG_W - IG_MARGIN * 2) / iw, (IG_H - IG_MARGIN * 2) / ih);
-        const w = Math.round(iw * scale);
-        const h = Math.round(ih * scale);
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(image, Math.round((IG_W - w) / 2), Math.round((IG_H - h) / 2), w, h);
-        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9);
-        return;
-      }
-      if (kind === 'redes') {
-        // Threads: la foto entera, tal cual, en JPEG
-        canvas.width = image.naturalWidth || image.width || OUT_W;
-        canvas.height = image.naturalHeight || image.height || OUT_H;
-        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9);
-        return;
-      }
       // Imagen para compartir: la foto centrada sobre negro, con fecha y marca discretas
       canvas.width = OG_W;
       canvas.height = OG_H;
@@ -556,14 +525,14 @@ class AdminApp {
     });
   }
 
-  async uploadVariants(day, image, kinds = ['thumb', 'og', 'ig', 'redes']) {
+  async uploadVariants(day, image, kinds = ['thumb', 'og']) {
     this.variantDay = day;
     for (const kind of kinds) {
       const blob = await this.renderVariantBlob(image, kind);
       if (!blob) continue;
       const res = await fetch(this.apiUrl(`/api/admin/photos/${day}/${kind}`), {
         method: 'POST',
-        headers: { 'Content-Type': kind === 'thumb' ? 'image/webp' : 'image/jpeg' },
+        headers: { 'Content-Type': kind === 'og' ? 'image/jpeg' : 'image/webp' },
         body: blob
       });
       if (!res.ok) throw new Error('No se pudo guardar la miniatura');
@@ -583,7 +552,7 @@ class AdminApp {
   async backfillVariants() {
     if (this.variantsRunning) return;
     const year = this.year;
-    const missing = this.photos.filter((p) => p.hasPhoto && (!p.hasThumb || !p.hasOg || !p.hasIg || !p.hasRedes));
+    const missing = this.photos.filter((p) => p.hasPhoto && (!p.hasThumb || !p.hasOg));
     if (missing.length === 0) return;
     this.variantsRunning = true;
     let done = 0;
@@ -598,13 +567,9 @@ class AdminApp {
           const kinds = [];
           if (!p.hasThumb) kinds.push('thumb');
           if (!p.hasOg) kinds.push('og');
-          if (!p.hasIg) kinds.push('ig');
-          if (!p.hasRedes) kinds.push('redes');
           await this.uploadVariants(p.day, img, kinds);
           p.hasThumb = true;
           p.hasOg = true;
-          p.hasIg = true;
-          p.hasRedes = true;
         } catch {
           // Se reintentará la próxima vez que se abra el panel
         }
@@ -1110,24 +1075,6 @@ class AdminApp {
         sizeEl.title = 'Programada';
       }
       meta.append(labelEl, sizeEl);
-      if (p.social) {
-        const socialEl = document.createElement('span');
-        socialEl.className = 'day-card-social';
-        const names = { ig: 'IG', threads: 'TH' };
-        const words = { publicada: 'publicada', pendiente: 'pendiente', publicando: 'publicando', error: 'error', omitida: 'omitida' };
-        const parts = [];
-        for (const n of ['ig', 'threads']) {
-          const st = p.social[n];
-          if (!st) continue;
-          const mark = document.createElement('span');
-          mark.className = `social-mark is-${st}`;
-          mark.textContent = names[n];
-          mark.title = `${n === 'ig' ? 'Instagram' : 'Threads'}: ${words[st] || st}`;
-          parts.push(mark);
-        }
-        socialEl.append(...parts);
-        if (parts.length) meta.appendChild(socialEl);
-      }
 
       const actions = document.createElement('div');
       actions.className = 'day-card-actions';
