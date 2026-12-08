@@ -120,6 +120,7 @@ class AdminApp {
     this.publishAtEl = document.getElementById('publish-at');
     this.publishStateEl = document.getElementById('publish-state');
     this.publishSaveBtn = document.getElementById('publish-save-btn');
+    this.publishNowBtn = document.getElementById('publish-now-btn');
 
     this.proyectoImgEl = document.getElementById('proyecto-photo-img');
     this.proyectoEmptyEl = document.getElementById('proyecto-photo-empty');
@@ -331,6 +332,7 @@ class AdminApp {
     this.publishModeEl.addEventListener('change', onPublishChange);
     this.publishAtEl.addEventListener('change', onPublishChange);
     this.publishSaveBtn.addEventListener('click', () => this.saveSchedule());
+    this.publishNowBtn.addEventListener('click', () => this.publishNow());
 
     // El Proyecto
     this.proyectoPhotoBtn.addEventListener('click', () => this.proyectoPhotoInput.click());
@@ -687,6 +689,7 @@ class AdminApp {
       this.sourceImage.close();
     }
     this.sourceImage = img;
+    this.updatePublishNowBtn();
     this.sourceWidth = width;
     this.sourceHeight = height;
     this.rotation = 0;
@@ -735,6 +738,7 @@ class AdminApp {
     this.rotateRightBtn.disabled = true;
     this.resetCropBtn.disabled = true;
     this.uploadBtn.disabled = true;
+    this.updatePublishNowBtn();
 
     if (this.previewUrl) {
       URL.revokeObjectURL(this.previewUrl);
@@ -1151,6 +1155,26 @@ class AdminApp {
     // Con foto ya subida y sin foto nueva en el recortador, la programación se guarda aparte
     const dirty = changed && `${this.publishModeEl.value}|${this.publishAtEl.value}` !== this.publishSnapshot;
     this.publishSaveBtn.hidden = !(info?.hasPhoto && !this.sourceImage && dirty);
+    this.updatePublishNowBtn();
+  }
+
+  /** «Publicar ahora»: con foto nueva en el recortador, la sube sin programar; si no, quita la programación. */
+  updatePublishNowBtn() {
+    const info = this.getSelectedPhotoInfo();
+    const show = this.sourceImage
+      ? this.publishModeEl.value === 'schedule'
+      : Boolean(info?.hasPhoto && info.publishAt);
+    this.publishNowBtn.hidden = !show;
+  }
+
+  async publishNow() {
+    this.publishModeEl.value = 'now';
+    this.syncPublishControls(false);
+    if (this.sourceImage) {
+      await this.uploadCroppedPhoto();
+      return;
+    }
+    await this.saveSchedule();
   }
 
   async saveSchedule() {
