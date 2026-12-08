@@ -229,3 +229,25 @@ body.terrain-open #audio-toggle {
     right: 4px;
   }
 }
+
+/* ---------- La foto que sale del prisma ---------- */
+/* Se coloca con matrix3d sobre su plano 3D: colores reales y nitidez completa */
+#terrain .tr-hero {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 500px;
+  height: 715px;
+  max-width: none;
+  object-fit: cover;
+  transform-origin: 0 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  user-select: none;
+  -webkit-user-select: none;
+}
