@@ -9,8 +9,8 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { PRISM_D, PRISM_W, cellOf } from './layout.js?v=35';
-import { ATLAS_SIZE, PAD, STRIDE_X, STRIDE_Y, ThumbAtlas } from './atlas.js?v=35';
+import { PRISM_D, PRISM_W, cellOf } from './layout.js?v=36';
+import { ATLAS_SIZE, PAD, STRIDE_X, STRIDE_Y, ThumbAtlas } from './atlas.js?v=36';
 
 const MIN_HEIGHT = 0.05;
 const MAX_HEIGHT = 2.3;
@@ -197,7 +197,7 @@ export class PrismField {
     this.mesh.customDepthMaterial = depth;
     this.depthMaterial = depth;
 
-    const color = new THREE.Color('#202226');
+    const color = new THREE.Color('#3a3d42');
     this.matrix = new THREE.Matrix4();
     this.cells = [];
     for (let day = 1; day <= total; day++) {
@@ -223,7 +223,7 @@ export class PrismField {
   }
 
   markEmpty(day, isFuture) {
-    this.mesh.setColorAt(day - 1, new THREE.Color(isFuture ? '#141518' : '#202226'));
+    this.mesh.setColorAt(day - 1, new THREE.Color(isFuture ? '#26282c' : '#3a3d42'));
     this.mesh.instanceColor.needsUpdate = true;
   }
 

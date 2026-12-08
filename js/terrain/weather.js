@@ -8,7 +8,7 @@
  * Todo se mueve en la GPU; la CPU solo cambia unos pocos uniformes por fotograma.
  */
 import * as THREE from 'three';
-import { rng } from './seasons.js?v=35';
+import { rng } from './seasons.js?v=36';
 
 const BOX = new THREE.Vector3(30, 11, 36);
 

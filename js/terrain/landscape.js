@@ -7,15 +7,16 @@
  * prisma. La calidad se adapta sola para mantener los 60 fps.
  */
 import * as THREE from 'three';
-import { CELL_Z, GRID_WIDTH, rowCount, rowOfZ, yearPhaseAtZ, zOfRow } from './layout.js?v=35';
-import { PrismField } from './prisms.js?v=35';
-import { createGround, seasonWeights } from './seasons.js?v=35';
-import { applyAtmosphere, createSharedUniforms, patchStandardMaterial } from './atmosphere.js?v=35';
-import { createSky } from './sky.js?v=35';
-import { createWeather } from './weather.js?v=35';
-import { TerrainPostFX } from './postfx.js?v=35';
-import { HeroPhoto } from './hero.js?v=35';
-import { Spring } from './physics.js?v=35';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CELL_Z, GRID_WIDTH, rowCount, rowOfZ, yearPhaseAtZ, zOfRow } from './layout.js?v=36';
+import { PrismField } from './prisms.js?v=36';
+import { createGround, seasonWeights } from './seasons.js?v=36';
+import { applyAtmosphere, createSharedUniforms, patchStandardMaterial } from './atmosphere.js?v=36';
+import { createSky } from './sky.js?v=36';
+import { createWeather } from './weather.js?v=36';
+import { TerrainPostFX } from './postfx.js?v=36';
+import { HeroPhoto } from './hero.js?v=36';
+import { Spring } from './physics.js?v=36';
 
 const FOV = 38;
 const PITCH = THREE.MathUtils.degToRad(50);
@@ -50,11 +51,16 @@ export class Landscape {
     this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
     this.scene = new THREE.Scene();
+    // Estudio suave como entorno: reflejos de luz en aristas, resina y suelo mojado
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.32;
+    pmrem.dispose();
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400);
     this.shared = createSharedUniforms();
     this.shared.uCloudY.value = 7;
 
-    this.hemi = new THREE.HemisphereLight('#3a4560', '#07080b', 1);
+    this.hemi = new THREE.HemisphereLight('#8fa2c4', '#262a33', 1);
     this.sun = new THREE.DirectionalLight('#ffffff', 2);
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera;

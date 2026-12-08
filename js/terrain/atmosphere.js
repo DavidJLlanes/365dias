@@ -9,7 +9,7 @@
  * bruma baja y niebla con dispersión hacia el sol.
  */
 import * as THREE from 'three';
-import { mixSeasons } from './seasons.js?v=35';
+import { mixSeasons } from './seasons.js?v=36';
 
 /* [invierno, primavera, verano, otoño]
    Una sola luz con carácter por estación, sobre un fondo casi negro:
@@ -17,14 +17,15 @@ import { mixSeasons } from './seasons.js?v=35';
 export const SEASON_TABLE = {
   sunElevation: [9, 32, 22, 7],
   sunColor: ['#b8c8f6', '#e6edf5', '#ffc788', '#ffa070'],
-  sunIntensity: [1.9, 1.3, 3.8, 2.9],
-  skyLight: ['#3a4560', '#4c5a68', '#3b3428', '#3d2c26'],
-  groundLight: ['#07080b', '#090b0c', '#0f0b07', '#0d0806'],
-  ambient: [0.55, 0.8, 0.42, 0.42],
-  zenith: ['#03050a', '#06090c', '#090705', '#090504'],
-  horizon: ['#0c1220', '#121820', '#24180c', '#26120a'],
-  fogDensity: [0.032, 0.036, 0.022, 0.026],
-  exposure: [1.02, 1.0, 1.04, 1.0],
+  sunIntensity: [2.6, 2.2, 3.5, 3.2],
+  skyLight: ['#8fa2c4', '#a4b8b4', '#c9b598', '#b89a86'],
+  groundLight: ['#262a33', '#262c2a', '#2e2820', '#2c221c'],
+  ambient: [0.95, 1.0, 0.7, 0.8],
+  // Cielo de hora azul / hora dorada: el fondo se funde en una bruma luminosa
+  zenith: ['#1a2336', '#1d2a2e', '#2a2520', '#2a1f1c'],
+  horizon: ['#6a7d9c', '#7d9690', '#c79f74', '#b07a5c'],
+  fogDensity: [0.024, 0.025, 0.015, 0.02],
+  exposure: [1.24, 1.16, 1.02, 1.12],
   // Las nubes no se ven: solo su sombra cruza el paisaje
   cloudCover: [0.42, 0.62, 0.22, 0.38],
   mist: [0.32, 0.26, 0.0, 0.38],

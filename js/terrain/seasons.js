@@ -9,7 +9,7 @@
  *   otoño: hojas caídas sobre la piedra
  */
 import * as THREE from 'three';
-import { CELL_Z, GRID_WIDTH } from './layout.js?v=35';
+import { CELL_Z, GRID_WIDTH } from './layout.js?v=36';
 
 /* Centros de cada estación en la fase del año (0 = 1 de enero) y anchura del fundido */
 const CENTERS = [0.04, 0.3, 0.56, 0.81];
@@ -108,14 +108,14 @@ export function createGround(rows, shared, patch) {
         // Fondo casi negro y losa de piedra bajo la rejilla, con un filo de luz
         float edge = abs(wp.x) - uHalfGrid;
         float slab = 1.0 - smoothstep(-0.02, 0.02, edge);
-        vec3 floorCol = vec3(0.018, 0.018, 0.02) * (0.8 + n * 0.4);
-        vec3 stone = vec3(0.05, 0.05, 0.054) * (0.85 + fine * 0.25 + n * 0.2);
+        vec3 floorCol = vec3(0.07, 0.072, 0.078) * (0.8 + n * 0.4);
+        vec3 stone = vec3(0.16, 0.16, 0.165) * (0.85 + fine * 0.25 + n * 0.2);
         vec3 col = mix(floorCol, stone, slab);
-        col += vec3(0.11) * (1.0 - smoothstep(0.0, 0.035, abs(edge)));
+        col += vec3(0.35) * (1.0 - smoothstep(0.0, 0.035, abs(edge)));
 
         // Invierno: escarcha y nieve fina en manchas
         float frost = smoothstep(0.45, 0.8, n + fine * 0.15) * w.x;
-        col = mix(col, vec3(0.42, 0.45, 0.52), frost * 0.55);
+        col = mix(col, vec3(0.42, 0.45, 0.52), frost * 0.35);
         // Verano: polvo dorado
         col += vec3(0.03, 0.02, 0.005) * smoothstep(0.4, 0.9, n) * w.z;
         // Otoño: hojas caídas fuera de la losa (y alguna sobre ella)
