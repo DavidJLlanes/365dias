@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=34';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=34';
-import { createGallerySpotlights } from './spotlights.js?v=34';
-import { createGalleryCeiling } from './ceiling.js?v=34';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=34';
-import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=34';
-import { PostFX, postFxEnabled } from './postfx.js?v=34';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=35';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=35';
+import { createGallerySpotlights } from './spotlights.js?v=35';
+import { createGalleryCeiling } from './ceiling.js?v=35';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=35';
+import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=35';
+import { PostFX, postFxEnabled } from './postfx.js?v=35';
 
 const TWO_PI = Math.PI * 2;
 
@@ -537,7 +537,7 @@ export class Gallery3D {
   /**
    * Interpola en coordenadas polares (r, theta) por arco curvilíneo paralelo al muro.
    */
-  animateAlongArc({ targetR, targetTheta, targetYaw, targetFov, duration, ease }) {
+  animateAlongArc({ targetR, targetTheta, targetYaw, targetFov, duration, ease, straight = false }) {
     this.killActiveTween();
     this.isTransitioning = true;
     this.velYaw = 0;
@@ -551,7 +551,14 @@ export class Gallery3D {
     const endTheta = startTheta + shortestAngleDiff(startTheta, targetTheta);
     const endYaw = this.yaw + shortestAngleDiff(this.yaw, targetYaw);
 
+    // Recto: de un lado a otro de la sala se vuela en línea recta hacia el cuadro
+    const startX = this.camPos.x;
+    const startZ = this.camPos.z;
+    const endX = targetR * Math.sin(targetTheta);
+    const endZ = -targetR * Math.cos(targetTheta);
+
     const state = {
+      t: 0,
       r: startR,
       y: this.camPos.y,
       theta: startTheta,
@@ -562,6 +569,7 @@ export class Gallery3D {
     };
 
     this.activeCamTween = gsap.to(state, {
+      t: 1,
       r: targetR,
       y: 0,
       theta: endTheta,
@@ -572,11 +580,15 @@ export class Gallery3D {
       duration,
       ease,
       onUpdate: () => {
-        this.camPos.set(
-          state.r * Math.sin(state.theta),
-          state.y,
-          -state.r * Math.cos(state.theta)
-        );
+        if (straight) {
+          this.camPos.set(startX + (endX - startX) * state.t, state.y, startZ + (endZ - startZ) * state.t);
+        } else {
+          this.camPos.set(
+            state.r * Math.sin(state.theta),
+            state.y,
+            -state.r * Math.cos(state.theta)
+          );
+        }
         this.targetCamPos.copy(this.camPos);
         this.yaw = state.yaw;
         this.targetYaw = state.yaw;
@@ -657,14 +669,17 @@ export class Gallery3D {
 
     const theta = ((clamped - 1) / total) * TWO_PI;
     const r = GALLERY_CONFIG.ringRadius - this.getResponsiveDetailDistance();
+    const travel = Math.hypot(this.camPos.x - r * Math.sin(theta), this.camPos.z + r * Math.cos(theta));
 
     this.animateAlongArc({
       targetR: r,
       targetTheta: theta,
       targetYaw: -theta,
       targetFov: this.detailFov,
-      duration: isStep ? 0.82 : 1.1,
-      ease: 'power3.out'
+      // Desde lejos el viaje es más largo: algo más de tiempo para que sea igual de suave
+      duration: isStep ? 0.82 : 1.1 + Math.min(1.3, travel / 160),
+      ease: isStep || travel <= 30 ? 'power3.out' : 'power2.inOut',
+      straight: !isStep && travel > 30
     });
 
     this.callbacks.onDetailChange?.(clamped, isStep);
@@ -1154,15 +1169,46 @@ export class Gallery3D {
   pickPainting() {
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const hits = this.raycaster.intersectObjects(this.paintingMeshes, false);
-    if (hits.length === 0) return null;
-    // En la sala solo se abren los cuadros cercanos: los lejanos hay que ir a verlos
-    const maxDist = this.mode === 'gallery'
-      ? this.getResponsiveWallDistance() + (GALLERY_CONFIG.clickReach ?? 5.5)
-      : 48;
-    if (hits[0].distance < maxDist) {
-      return hits[0].object.userData.dayIndex;
+    // Cualquier cuadro, a cualquier distancia, se puede abrir
+    if (hits.length > 0) return hits[0].object.userData.dayIndex;
+    if (this.mode !== 'gallery') return null;
+    return this.pickPaintingNearPointer();
+  }
+
+  /**
+   * De lejos los cuadros miden pocos píxeles: si el toque no cae justo encima,
+   * se elige el cuadro visible más cercano al dedo (o al ratón) en pantalla.
+   */
+  pickPaintingNearPointer() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const px = (this.pointerNDC.x * 0.5 + 0.5) * w;
+    const py = (-this.pointerNDC.y * 0.5 + 0.5) * h;
+    const maxPx = this.isTouch ? 34 : 20;
+    let best = null;
+    let bestD2 = maxPx * maxPx;
+    const v = this._pickVec || (this._pickVec = new THREE.Vector3());
+    const camDir = this._pickDir || (this._pickDir = new THREE.Vector3());
+    this.camera.getWorldDirection(camDir);
+    for (const painting of this.paintings) {
+      if (!painting?.artMesh) continue;
+      painting.artMesh.getWorldPosition(v);
+      // Solo los que están delante de la cámara
+      const dx = v.x - this.camera.position.x;
+      const dy = v.y - this.camera.position.y;
+      const dz = v.z - this.camera.position.z;
+      if (dx * camDir.x + dy * camDir.y + dz * camDir.z <= 0) continue;
+      v.project(this.camera);
+      if (v.z > 1) continue;
+      const sx = (v.x * 0.5 + 0.5) * w - px;
+      const sy = (-v.y * 0.5 + 0.5) * h - py;
+      const d2 = sx * sx + sy * sy;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = painting.artMesh.userData.dayIndex;
+      }
     }
-    return null;
+    return best;
   }
 
   pickTopDownDay() {

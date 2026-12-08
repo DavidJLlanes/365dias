@@ -9,7 +9,7 @@
  *   otoño: hojas caídas sobre la piedra
  */
 import * as THREE from 'three';
-import { CELL_Z, GRID_WIDTH } from './layout.js?v=34';
+import { CELL_Z, GRID_WIDTH } from './layout.js?v=35';
 
 /* Centros de cada estación en la fase del año (0 = 1 de enero) y anchura del fundido */
 const CENTERS = [0.04, 0.3, 0.56, 0.81];

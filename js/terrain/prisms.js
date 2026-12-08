@@ -9,8 +9,8 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { PRISM_D, PRISM_W, cellOf } from './layout.js?v=34';
-import { ATLAS_SIZE, PAD, STRIDE_X, STRIDE_Y, ThumbAtlas } from './atlas.js?v=34';
+import { PRISM_D, PRISM_W, cellOf } from './layout.js?v=35';
+import { ATLAS_SIZE, PAD, STRIDE_X, STRIDE_Y, ThumbAtlas } from './atlas.js?v=35';
 
 const MIN_HEIGHT = 0.05;
 const MAX_HEIGHT = 2.3;
