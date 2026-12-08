@@ -204,7 +204,10 @@
               <input id="publish-at" class="day-select publish-at" type="datetime-local" aria-label="Fecha y hora de publicación" />
             </div>
             <p class="publish-note">Las fotos programadas no se ven en la web hasta su hora.</p>
-            <button id="publish-save-btn" class="btn btn-secondary btn-sm" type="button" hidden>Guardar programación</button>
+            <div class="publish-actions">
+              <button id="publish-save-btn" class="btn btn-secondary btn-sm" type="button" hidden>Guardar programación</button>
+              <button id="publish-now-btn" class="btn btn-secondary btn-sm" type="button" hidden>Publicar ahora</button>
+            </div>
           </div>
 
           <div class="sidebar-actions">
@@ -324,6 +327,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=6"></script>
+  <script type="module" src="/js/admin.js?v=7"></script>
 </body>
 </html>

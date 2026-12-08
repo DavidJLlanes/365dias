@@ -978,6 +978,16 @@ select {
   color: var(--text-dim);
 }
 
+.publish-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.publish-actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
+
 .publish-block button[hidden] {
   display: none;
 }
