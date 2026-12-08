@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=40';
+import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=41';
 
 /**
  * Generador determinista de números pseudoaleatorios por día,
@@ -253,6 +253,7 @@ export class PaintingTextureManager {
     this.cache = new Map(); // clave `${día}:${calidad}`
     this.pending = new Map();
     this.loadedDays = new Set();
+    this.epochs = new Map();
     this.total = GALLERY_CONFIG.totalDays;
     this.onProgressCallbacks = [];
   }
@@ -331,6 +332,7 @@ export class PaintingTextureManager {
   }
 
   disposeDay(dayIndex) {
+    this.epochs.set(dayIndex, (this.epochs.get(dayIndex) || 0) + 1);
     for (const q of ['thumb', 'full']) {
       const key = `${dayIndex}:${q}`;
       const cached = this.cache.get(key);
@@ -398,14 +400,23 @@ export class PaintingTextureManager {
     }
 
     const url = q === 'thumb' ? thumbUrl : fullUrl;
+    const epoch = this.epochs.get(dayIndex) || 0;
+    let promise = null;
     const done = (tex, resolve) => {
+      // Si el día cambió mientras cargaba (foto sustituida), esta textura ya no vale:
+      // se libera en vez de quedarse en la caché tapando a la nueva
+      if ((this.epochs.get(dayIndex) || 0) !== epoch) {
+        tex.dispose();
+        resolve(tex);
+        return;
+      }
       this.cache.set(key, tex);
       this.loadedDays.add(dayIndex);
       this.notifyProgress();
       resolve(tex);
     };
 
-    const promise = new Promise((resolve) => {
+    promise = new Promise((resolve) => {
       if (!url) {
         done(createPlaceholderPaintingTexture(dayIndex, q === 'thumb' ? 0.5 : 1), resolve);
         return;
@@ -427,7 +438,7 @@ export class PaintingTextureManager {
         }
       );
     }).finally(() => {
-      this.pending.delete(key);
+      if (this.pending.get(key) === promise) this.pending.delete(key);
     });
 
     this.pending.set(key, promise);
@@ -437,6 +448,21 @@ export class PaintingTextureManager {
   /** Libera la versión en miniatura cuando ya está la completa. */
   releaseThumb(dayIndex) {
     const key = `${dayIndex}:thumb`;
+    const cached = this.cache.get(key);
+    if (cached) {
+      cached.dispose();
+      this.cache.delete(key);
+    }
+  }
+
+  /** Textura completa en caché de un día (o null). */
+  peekFull(dayIndex) {
+    return this.cache.get(`${dayIndex}:full`) || null;
+  }
+
+  /** Libera la versión completa (memoria de GPU) cuando el cuadro vuelve a la miniatura. */
+  releaseFull(dayIndex) {
+    const key = `${dayIndex}:full`;
     const cached = this.cache.get(key);
     if (cached) {
       cached.dispose();

@@ -1,12 +1,12 @@
-import { AudioEngine } from './audio.js?v=40';
-import { Gallery3D } from './gallery3d.js?v=40';
-import { PaintingTextureManager } from './textures.js?v=40';
-import { GalleryUI } from './ui.js?v=40';
-import { CalendarView } from './calendar.js?v=40';
-import { PhotoViewer } from './viewer.js?v=40';
-import { initCustomCursor } from './cursor.js?v=40';
-import { ProjectPage } from './proyecto.js?v=40';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=40';
+import { AudioEngine } from './audio.js?v=41';
+import { Gallery3D } from './gallery3d.js?v=41';
+import { PaintingTextureManager } from './textures.js?v=41';
+import { GalleryUI } from './ui.js?v=41';
+import { CalendarView } from './calendar.js?v=41';
+import { PhotoViewer } from './viewer.js?v=41';
+import { initCustomCursor } from './cursor.js?v=41';
+import { ProjectPage } from './proyecto.js?v=41';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=41';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {

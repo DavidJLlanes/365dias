@@ -1,5 +1,5 @@
-import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=40';
-import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=1';
+import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=41';
+import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
 
 const OUT_W = GALLERY_CONFIG.photoExportWidth || 1000;
 const OUT_H = GALLERY_CONFIG.photoExportHeight || 1430;
@@ -9,6 +9,23 @@ const THUMB_W = 200;
 const THUMB_H = 286;
 const OG_W = 1200;
 const OG_H = 630;
+
+/**
+ * Lee la respuesta del servidor como JSON. Si llega otra cosa (página de error de nginx por
+ * tamaño, servidor reiniciándose...), devuelve un error legible en vez de «Unexpected token <».
+ */
+async function readJson(res) {
+  const text = await res.text().catch(() => '');
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    if (res.status === 413) return { error: 'El archivo supera el tamaño que admite el servidor.' };
+    if (res.status === 401 || res.status === 403) return { error: 'Sesión no válida: recarga el panel e introduce la contraseña.' };
+    if (res.status === 429) return { error: 'Demasiados intentos. Espera unos minutos.' };
+    if (res.status >= 500) return { error: `El servidor no responde ahora mismo (error ${res.status}). Prueba en un momento.` };
+    return { error: `Respuesta inesperada del servidor (${res.status}).` };
+  }
+}
 
 class AdminApp {
   constructor() {
@@ -376,7 +393,7 @@ class AdminApp {
     try {
       const res = await fetch(this.apiUrl('/api/admin/photos'), { cache: 'no-store' });
       if (!res.ok) throw new Error('No se pudo cargar la lista de días');
-      const data = await res.json();
+      const data = await readJson(res);
 
       this.year = setGalleryYear(data.year || this.year);
       this.years = Array.isArray(data.years) && data.years.length ? data.years : [this.year];
@@ -430,7 +447,7 @@ class AdminApp {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ caption })
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || 'No se pudo guardar el texto');
       const photo = this.photos[day - 1];
       if (photo) photo.caption = data.caption;
@@ -445,7 +462,7 @@ class AdminApp {
     try {
       const res = await fetch('/api/admin/stats', { cache: 'no-store' });
       if (!res.ok) return;
-      const data = await res.json();
+      const data = await readJson(res);
       this.statTodayEl.textContent = String(data.today ?? 0);
       this.stat7El.textContent = String(data.last7 ?? 0);
       this.stat30El.textContent = String(data.last30 ?? 0);
@@ -941,18 +958,20 @@ class AdminApp {
         body: blob
       });
 
-      const result = await res.json();
+      const result = await readJson(res);
       if (!res.ok) {
         throw new Error(result.error || 'Error al guardar la fotografía');
       }
 
       // Miniatura e imagen para compartir a partir de la misma foto recortada
+      let bitmap = null;
       try {
-        const bitmap = await createImageBitmap(blob);
+        bitmap = await createImageBitmap(blob);
         await this.uploadVariants(targetDay, bitmap);
-        bitmap.close?.();
       } catch {
         // Si falla, se generan solas la próxima vez que se abra el panel
+      } finally {
+        bitmap?.close?.();
       }
 
       const kb = Math.max(1, Math.round((result.sizeBytes || blob.size) / 1024));
@@ -984,7 +1003,7 @@ class AdminApp {
   async deleteDayPhoto(day) {
     try {
       const res = await fetch(this.apiUrl(`/api/admin/photos/${day}`), { method: 'DELETE' });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || 'No se pudo eliminar');
 
       this.deleteConfirmDay = null;
@@ -1212,7 +1231,7 @@ class AdminApp {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ publishAt })
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || 'No se pudo programar');
       await this.loadPhotos(false);
       this.showToast(data.publishAt ? `Día ${day} programado · ${this.formatPublishAt(data.publishAt)}` : `Día ${day} publicado`, 'ok');
@@ -1244,7 +1263,7 @@ class AdminApp {
   async loadProyecto() {
     try {
       const res = await fetch('/api/proyecto', { cache: 'no-store' });
-      if (res.ok) this.renderProyecto(await res.json());
+      if (res.ok) this.renderProyecto(await readJson(res));
     } catch {
       // Sin conexión: se intenta la próxima vez
     }
@@ -1258,7 +1277,7 @@ class AdminApp {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: this.proyectoTextEl.value })
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
       this.renderProyecto(data);
       this.showToast('Texto de El Proyecto guardado', 'ok');
@@ -1287,7 +1306,7 @@ class AdminApp {
         headers: { 'Content-Type': 'image/webp' },
         body: blob
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || 'No se pudo subir el retrato');
       this.renderProyecto(data);
       this.showToast('Retrato actualizado', 'ok');
@@ -1299,7 +1318,7 @@ class AdminApp {
   async deleteProyectoPhoto() {
     try {
       const res = await fetch('/api/admin/proyecto/foto', { method: 'DELETE' });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || 'No se pudo quitar');
       this.renderProyecto(data);
       this.showToast('Retrato quitado', 'ok');

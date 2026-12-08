@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG } from './config.js?v=40';
+import { GALLERY_CONFIG } from './config.js?v=41';
 
 /**
  * Acabados de la sala: pared, suelo y techo, dibujados por píxel en shader
