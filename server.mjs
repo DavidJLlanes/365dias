@@ -6,7 +6,6 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { createSocial, MetaError } from './social.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -239,7 +238,7 @@ function tempPathFor(finalPath) {
 async function cleanStaleTempFiles() {
   const dirs = [ROOT_DIR, DATA_DIR, IMAGES_DIR];
   for (const y of yearsOnDisk()) dirs.push(path.join(IMAGES_DIR, String(y)));
-  for (const d of [...dirs]) dirs.push(path.join(d, 'thumbs'), path.join(d, 'og'), path.join(d, 'ig'), path.join(d, 'redes'));
+  for (const d of [...dirs]) dirs.push(path.join(d, 'thumbs'), path.join(d, 'og'));
   for (const dir of dirs) {
     let entries = [];
     try {
@@ -694,11 +693,6 @@ function yearFromQuery(reqUrl) {
 
 async function handleApiPhotosList(res, year) {
   const { full: manifest, sizesByDay, pending } = await scanAndSyncManifest(year);
-  const dir = yearDirAbs(year);
-  const igFiles = await listDayFiles(path.join(dir, 'ig'), ['.jpg']);
-  const redesFiles = await listDayFiles(path.join(dir, 'redes'), ['.jpg']);
-  const socialStates = await social.dayStates(year).catch(() => ({}));
-  const fresh = (v, d) => Boolean(v && v.mtime >= (manifest.timestampsByDay[d] || 0) - 1000);
   const total = manifest.totalDays;
   const occupied = new Set(manifest.availableDays);
 
@@ -724,9 +718,6 @@ async function handleApiPhotosList(res, year) {
       thumbUrl: manifest.thumbsByDay[d] ? adminImageUrl(manifest.thumbsByDay[d], pending.has(d)) : null,
       hasThumb: Boolean(manifest.thumbsByDay[d]),
       hasOg: Boolean(manifest.ogByDay[d]),
-      hasIg: fresh(igFiles[d], d),
-      hasRedes: fresh(redesFiles[d], d),
-      social: socialStates[d] || null,
       caption: manifest.captionsByDay[d] || '',
       sizeBytes: sizesByDay[d] || 0,
       updatedAt,
@@ -759,8 +750,6 @@ async function removeDayVariants(year, day) {
   const dir = yearDirAbs(year);
   await removeIfExists(path.join(dir, 'thumbs', `${pad4(day)}.webp`));
   await removeIfExists(path.join(dir, 'og', `${pad4(day)}.jpg`));
-  await removeIfExists(path.join(dir, 'ig', `${pad4(day)}.jpg`));
-  await removeIfExists(path.join(dir, 'redes', `${pad4(day)}.jpg`));
 }
 
 async function removeDayImageFiles(year, day) {
@@ -890,17 +879,13 @@ async function handleApiVariantUpload(body, res, year, day, kind) {
   }
   const isWebp = kind === 'thumb';
   if (isWebp ? !isValidWebpBuffer(body) : !isValidJpegBuffer(body)) {
-    sendJson(res, 400, { error: isWebp ? 'La miniatura debe ser WebP.' : 'La imagen para redes debe ser JPEG.' });
+    sendJson(res, 400, { error: isWebp ? 'La miniatura debe ser WebP.' : 'La imagen para compartir debe ser JPEG.' });
     return;
   }
-  const sub = { thumb: 'thumbs', og: 'og', ig: 'ig', redes: 'redes' }[kind];
+  const sub = { thumb: 'thumbs', og: 'og' }[kind];
   const dir = path.join(yearDirAbs(year), sub);
   await fsp.mkdir(dir, { recursive: true });
   await writeFileAtomic(path.join(dir, `${pad4(day)}.${isWebp ? 'webp' : 'jpg'}`), body);
-  if (kind === 'ig' || kind === 'redes') {
-    sendJson(res, 200, { ok: true, year, day, kind });
-    return;
-  }
   await scanAndSyncManifest(year);
   sendJson(res, 200, { ok: true, year, day, kind });
 }
@@ -1450,7 +1435,7 @@ function isPublicPath(relPath) {
 // Librerías copiadas con la versión en la carpeta (js/vendor/three-0.171.0/...): no cambian nunca
 const VERSIONED_VENDOR_RE = /[\\/]js[\\/]vendor[\\/][a-z0-9]+-\d+\.\d+\.\d+[\\/]/i;
 
-const ADMIN_IMAGE_RE = /^images\/(?:\d{4}\/)?(?:thumbs\/|og\/|ig\/|redes\/)?\d{4}\.(?:webp|jpe?g|png)$/;
+const ADMIN_IMAGE_RE = /^images\/(?:\d{4}\/)?(?:thumbs\/|og\/)?\d{4}\.(?:webp|jpe?g|png)$/;
 
 /** Ruta de una foto para el panel: las programadas van por la API (con contraseña). */
 function adminImageUrl(rel, isPending) {
@@ -1460,9 +1445,7 @@ function adminImageUrl(rel, isPending) {
 /** Fotos programadas (y sus miniaturas) no se sirven hasta su hora; los textos van solo en el manifest. */
 async function isHiddenImage(relPath) {
   if (/^images\/(?:\d{4}\/)?captions\.json$/.test(relPath)) return true;
-  // Las versiones para redes solo salen por enlaces temporales (/api/redes/img/…)
-  if (/^images\/(?:\d{4}\/)?(?:ig|redes)\//.test(relPath)) return true;
-  const m = relPath.match(/^images\/(?:(\d{4})\/)?(?:thumbs\/|og\/|ig\/|redes\/)?(\d{4})\.[a-z]+$/i);
+  const m = relPath.match(/^images\/(?:(\d{4})\/)?(?:thumbs\/|og\/)?(\d{4})\.[a-z]+$/i);
   if (!m) return false;
   const year = m[1] ? Number.parseInt(m[1], 10) : BASE_YEAR;
   if (!isKnownYear(year)) return false;
@@ -1534,120 +1517,6 @@ async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false,
 
 function notFound(res) {
   sendText(res, 404, 'No encontrado');
-}
-
-/* --------------------------------------------------------------------------
-   Redes (Instagram y Threads): ver social.mjs
-   -------------------------------------------------------------------------- */
-
-async function mtimeOf(filePath) {
-  try {
-    return (await fsp.stat(filePath)).mtimeMs;
-  } catch {
-    return 0;
-  }
-}
-
-const social = createSocial({
-  dataDir: DATA_DIR,
-  siteUrl: SITE_URL,
-  timeZone: TIME_ZONE,
-  writeJsonAtomic,
-  readJsonFile,
-  listYears: async () => adminYears(),
-  listPublicDays: async (year) => (await getManifest(year)).manifest.availableDays,
-  getPhoto: async (year, day) => {
-    if (!isKnownYear(year) || !isValidDay(year, day)) return null;
-    const { full, pending } = await getManifest(year);
-    if (!full.filesByDay[day]) return { exists: false };
-    const mtime = full.timestampsByDay[day] || 0;
-    const dir = yearDirAbs(year);
-    const igPath = path.join(dir, 'ig', `${pad4(day)}.jpg`);
-    const redesPath = path.join(dir, 'redes', `${pad4(day)}.jpg`);
-    return {
-      exists: true,
-      isPublic: !pending.has(day),
-      // Momento en que la foto se hizo pública: su hora programada o, si se publicó al subir, la subida
-      moment: (await getPublishAt(year, day)) || mtime,
-      caption: full.captionsByDay[day] || '',
-      igPath,
-      igFresh: (await mtimeOf(igPath)) >= mtime - 1000,
-      redesPath,
-      redesFresh: (await mtimeOf(redesPath)) >= mtime - 1000
-    };
-  }
-});
-
-function readJsonBody(body) {
-  try {
-    const data = JSON.parse(body.toString('utf8') || '{}');
-    return data && typeof data === 'object' ? data : {};
-  } catch {
-    return null;
-  }
-}
-
-/** Rutas /api/admin/redes…: devuelve true si la ha atendido. */
-async function handleSocialAdmin(req, res, pathname, method, reqUrl) {
-  if (!pathname.startsWith('/api/admin/redes')) return false;
-  const fail = (err) => {
-    if (err instanceof MetaError) return sendJson(res, 400, { error: err.message });
-    console.error('[redes]', err?.message);
-    return sendJson(res, 500, { error: 'Error interno en redes.' });
-  };
-  try {
-    if (pathname === '/api/admin/redes' && method === 'GET') {
-      sendJson(res, 200, await social.getStatus());
-      return true;
-    }
-    if (pathname === '/api/admin/redes/ajustes' && (method === 'PUT' || method === 'POST')) {
-      const data = readJsonBody(await readRequestBody(req, 8 * 1024));
-      if (!data) return sendJson(res, 400, { error: 'Datos no válidos.' }), true;
-      await social.updateSettings(data);
-      sendJson(res, 200, await social.getStatus());
-      return true;
-    }
-    if (pathname === '/api/admin/redes/cuenta' && method === 'POST') {
-      const data = readJsonBody(await readRequestBody(req, 8 * 1024));
-      if (!data) return sendJson(res, 400, { error: 'Datos no válidos.' }), true;
-      await social.setAccount(String(data.network || ''), String(data.token || ''), String(data.appSecret || ''), String(data.appId || ''));
-      sendJson(res, 200, await social.getStatus());
-      return true;
-    }
-    if (pathname === '/api/admin/redes/cuenta' && method === 'DELETE') {
-      await social.removeAccount(String(reqUrl.searchParams.get('red') || ''));
-      sendJson(res, 200, await social.getStatus());
-      return true;
-    }
-    if (pathname === '/api/admin/redes/prueba' && method === 'POST') {
-      const data = readJsonBody(await readRequestBody(req, 1024));
-      if (!data) return sendJson(res, 400, { error: 'Datos no válidos.' }), true;
-      const year = Number.parseInt(data.year, 10);
-      const day = Number.parseInt(data.day, 10);
-      if (!isKnownYear(year) || !isValidDay(year, day)) return sendJson(res, 400, { error: 'Día no válido.' }), true;
-      const networks = Array.isArray(data.networks) ? data.networks.map(String) : [];
-      await social.startTest(year, day, networks);
-      sendJson(res, 202, await social.getStatus());
-      return true;
-    }
-    if (pathname === '/api/admin/redes/prueba' && method === 'DELETE') {
-      await social.forgetTest(String(reqUrl.searchParams.get('id') || ''));
-      sendJson(res, 200, await social.getStatus());
-      return true;
-    }
-    if (pathname === '/api/admin/redes/reintentar' && method === 'POST') {
-      const data = readJsonBody(await readRequestBody(req, 1024));
-      if (!data) return sendJson(res, 400, { error: 'Datos no válidos.' }), true;
-      await social.retry(Number.parseInt(data.year, 10), Number.parseInt(data.day, 10), String(data.network || ''));
-      sendJson(res, 200, await social.getStatus());
-      return true;
-    }
-    sendJson(res, 405, { error: 'Método no permitido' });
-  } catch (err) {
-    if (err?.statusCode) throw err;
-    fail(err);
-  }
-  return true;
 }
 
 /* --------------------------------------------------------------------------
@@ -1731,8 +1600,6 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      if (await handleSocialAdmin(req, res, pathname, method, reqUrl)) return;
-
       const year = yearFromQuery(reqUrl);
       if (!isKnownYear(year)) {
         sendJson(res, 400, { error: 'Año no válido.' });
@@ -1744,7 +1611,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|ig|redes|caption|schedule))?$/);
+      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption|schedule))?$/);
       if (photoMatch) {
         const day = Number.parseInt(photoMatch[1], 10);
         const sub = photoMatch[2] || null;
@@ -1768,7 +1635,7 @@ const server = http.createServer(async (req, res) => {
           await serialized(() => handleApiPhotoDelete(res, year, day));
           return;
         }
-        if (['thumb', 'og', 'ig', 'redes'].includes(sub) && (method === 'POST' || method === 'PUT')) {
+        if ((sub === 'thumb' || sub === 'og') && (method === 'POST' || method === 'PUT')) {
           const body = await readRequestBody(req, MAX_VARIANT_BYTES);
           await serialized(() => handleApiVariantUpload(body, res, year, day, sub));
           return;
@@ -1785,18 +1652,6 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/proyecto' && (method === 'GET' || method === 'HEAD')) {
       sendJson(res, 200, await readProyecto());
-      return;
-    }
-
-    // Imagen para redes: enlace temporal (30 min) que Meta descarga al publicar
-    const redesImg = pathname.match(/^\/api\/redes\/img\/([A-Za-z0-9_-]{20,64})\.jpg$/);
-    if (redesImg && (method === 'GET' || method === 'HEAD')) {
-      const abs = social.resolveImageLink(redesImg[1]);
-      if (!abs) {
-        notFound(res);
-        return;
-      }
-      await serveStaticFile(res, abs, method, false, 'private, no-store');
       return;
     }
 
@@ -1913,9 +1768,6 @@ setInterval(() => {
     }
   }
 }, 15000).unref();
-
-// Redes: la cola corre aparte; si falla, la web no se entera
-social.start();
 
 const shutdown = () => {
   flushStats().finally(() => process.exit(0));
