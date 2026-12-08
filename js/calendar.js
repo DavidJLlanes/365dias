@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG } from './config.js?v=38';
+import { GALLERY_CONFIG } from './config.js?v=40';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -143,7 +143,7 @@ export class CalendarView {
   }
 
   setView(next, { month } = {}) {
-    if (!['sala', 'mes', 'ano', 'terreno', 'maqueta'].includes(next)) return;
+    if (!['sala', 'mes', 'ano'].includes(next)) return;
     const prev = this.view;
     if (next === 'mes') {
       this.month = Number.isInteger(month) ? month : (prev === 'sala' ? monthOfDay(this.year, this.getActiveDay()) : this.month);
@@ -158,28 +158,12 @@ export class CalendarView {
     }
     this.setIndicatorDirection(prev, next);
 
-    // El Terreno de luz es una vista aparte (js/terrain/): aquí solo se le avisa
-    const wasCalendar = prev === 'mes' || prev === 'ano';
-    if (prev === 'terreno') this.onLeaveTerrain?.(next);
-    if (next === 'terreno') {
-      if (wasCalendar) this.close({ silent: true });
-      this.onEnterTerrain?.();
-      return;
-    }
-    // La Maqueta es otra vista aparte (js/maqueta/), igual que el Terreno
-    if (prev === 'maqueta') this.onLeaveMaqueta?.(next);
-    if (next === 'maqueta') {
-      if (wasCalendar) this.close({ silent: true });
-      this.onEnterMaqueta?.();
-      return;
-    }
-
     if (next === 'sala') {
-      if (wasCalendar) this.close();
+      this.close();
       return;
     }
 
-    if (!wasCalendar) {
+    if (prev === 'sala') {
       this.year = GALLERY_CONFIG.year;
       this.open(next);
       return;
@@ -220,8 +204,8 @@ export class CalendarView {
     }).catch(() => {});
   }
 
-  close({ silent = false } = {}) {
-    if (!silent) this.onClose?.();
+  close() {
+    this.onClose?.();
     document.body.classList.remove('cal-open');
     this.root.setAttribute('aria-hidden', 'true');
     this.root.inert = true;
@@ -232,7 +216,7 @@ export class CalendarView {
       animate(current, [{ transform: 'none' }, { transform: 'scale(1.03)' }], { duration: 560 });
     }
     this.fadeAnim?.finished.then(() => {
-      if (this.view !== 'mes' && this.view !== 'ano') this.root.classList.remove('is-open');
+      if (this.view === 'sala') this.root.classList.remove('is-open');
     }).catch(() => {});
   }
 

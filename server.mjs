@@ -257,8 +257,6 @@ async function scanAndSyncManifest(year) {
   const photos = await listDayFiles(dir, SUPPORTED_EXTS);
   const thumbs = await listDayFiles(path.join(dir, 'thumbs'), ['.webp']);
   const ogs = await listDayFiles(path.join(dir, 'og'), ['.jpg']);
-  // Miniaturas diminutas (80 × 114) para el Terreno de luz
-  const minis = await listDayFiles(path.join(dir, 'minis'), ['.webp']);
   const captions = await readJsonFile(path.join(dir, 'captions.json'), {});
   const yearSchedule = (await loadSchedule())[String(year)] || {};
   const now = Date.now();
@@ -268,7 +266,6 @@ async function scanAndSyncManifest(year) {
   const sizesByDay = {};
   const thumbsByDay = {};
   const ogByDay = {};
-  const minisByDay = {};
   const captionsByDay = {};
   const availableDays = [];
   // Fotos subidas que aún esperan su hora: el panel las ve, el público no
@@ -286,9 +283,6 @@ async function scanAndSyncManifest(year) {
     // Una variante más antigua que la foto ya no le corresponde
     if (thumbs[d] && thumbs[d].mtime >= p.mtime - 1000) {
       thumbsByDay[d] = `${rel}/thumbs/${thumbs[d].entry}?v=${thumbs[d].mtime}`;
-    }
-    if (minis[d] && minis[d].mtime >= p.mtime - 1000) {
-      minisByDay[d] = `${rel}/minis/${minis[d].entry}?v=${minis[d].mtime}`;
     }
     if (ogs[d] && ogs[d].mtime >= p.mtime - 1000) {
       ogByDay[d] = `${rel}/og/${ogs[d].entry}?v=${ogs[d].mtime}`;
@@ -309,7 +303,6 @@ async function scanAndSyncManifest(year) {
     timestampsByDay,
     thumbsByDay,
     ogByDay,
-    minisByDay,
     captionsByDay,
     customShadow,
     updatedAt: new Date().toISOString()
@@ -325,7 +318,6 @@ async function scanAndSyncManifest(year) {
     manifest.timestampsByDay = omit(timestampsByDay);
     manifest.thumbsByDay = omit(thumbsByDay);
     manifest.ogByDay = omit(ogByDay);
-    manifest.minisByDay = omit(minisByDay);
     manifest.captionsByDay = omit(captionsByDay);
   }
 
@@ -576,7 +568,6 @@ async function handleApiPhotosList(res, year) {
       thumbUrl: manifest.thumbsByDay[d] ? adminImageUrl(manifest.thumbsByDay[d], pending.has(d)) : null,
       hasThumb: Boolean(manifest.thumbsByDay[d]),
       hasOg: Boolean(manifest.ogByDay[d]),
-      hasMini: Boolean(manifest.minisByDay?.[d]),
       caption: manifest.captionsByDay[d] || '',
       sizeBytes: sizesByDay[d] || 0,
       updatedAt,
@@ -609,7 +600,6 @@ async function removeDayVariants(year, day) {
   const dir = yearDirAbs(year);
   await removeIfExists(path.join(dir, 'thumbs', `${pad4(day)}.webp`));
   await removeIfExists(path.join(dir, 'og', `${pad4(day)}.jpg`));
-  await removeIfExists(path.join(dir, 'minis', `${pad4(day)}.webp`));
 }
 
 async function removeDayImageFiles(year, day) {
@@ -671,12 +661,12 @@ async function handleApiVariantUpload(req, res, year, day, kind) {
     return;
   }
   const body = await readRequestBody(req, MAX_VARIANT_BYTES);
-  const isWebp = kind === 'thumb' || kind === 'mini';
+  const isWebp = kind === 'thumb';
   if (isWebp ? !isValidWebpBuffer(body) : !isValidJpegBuffer(body)) {
     sendJson(res, 400, { error: isWebp ? 'La miniatura debe ser WebP.' : 'La imagen para compartir debe ser JPEG.' });
     return;
   }
-  const sub = { thumb: 'thumbs', mini: 'minis', og: 'og' }[kind];
+  const sub = { thumb: 'thumbs', og: 'og' }[kind];
   const dir = path.join(yearDirAbs(year), sub);
   await fsp.mkdir(dir, { recursive: true });
   await fsp.writeFile(path.join(dir, `${pad4(day)}.${isWebp ? 'webp' : 'jpg'}`), body);
@@ -1193,7 +1183,7 @@ function isPublicPath(relPath) {
   return PUBLIC_DIRS.includes(parts[0]);
 }
 
-const ADMIN_IMAGE_RE = /^images\/(?:\d{4}\/)?(?:thumbs\/|minis\/|og\/)?\d{4}\.(?:webp|jpe?g|png)$/;
+const ADMIN_IMAGE_RE = /^images\/(?:\d{4}\/)?(?:thumbs\/|og\/)?\d{4}\.(?:webp|jpe?g|png)$/;
 
 /** Ruta de una foto para el panel: las programadas van por la API (con contraseña). */
 function adminImageUrl(rel, isPending) {
@@ -1203,7 +1193,7 @@ function adminImageUrl(rel, isPending) {
 /** Fotos programadas (y sus miniaturas) no se sirven hasta su hora; los textos van solo en el manifest. */
 async function isHiddenImage(relPath) {
   if (/^images\/(?:\d{4}\/)?captions\.json$/.test(relPath)) return true;
-  const m = relPath.match(/^images\/(?:(\d{4})\/)?(?:thumbs\/|minis\/|og\/)?(\d{4})\.[a-z]+$/i);
+  const m = relPath.match(/^images\/(?:(\d{4})\/)?(?:thumbs\/|og\/)?(\d{4})\.[a-z]+$/i);
   if (!m) return false;
   const year = m[1] ? Number.parseInt(m[1], 10) : BASE_YEAR;
   if (!isKnownYear(year)) return false;
@@ -1345,7 +1335,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|mini|og|caption|schedule))?$/);
+      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption|schedule))?$/);
       if (photoMatch) {
         const day = Number.parseInt(photoMatch[1], 10);
         const sub = photoMatch[2] || null;
@@ -1365,7 +1355,7 @@ const server = http.createServer(async (req, res) => {
           await serialized(() => handleApiPhotoDelete(res, year, day));
           return;
         }
-        if ((sub === 'thumb' || sub === 'mini' || sub === 'og') && (method === 'POST' || method === 'PUT')) {
+        if ((sub === 'thumb' || sub === 'og') && (method === 'POST' || method === 'PUT')) {
           await serialized(() => handleApiVariantUpload(req, res, year, day, sub));
           return;
         }

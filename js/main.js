@@ -1,14 +1,12 @@
-import { AudioEngine } from './audio.js?v=38';
-import { Gallery3D } from './gallery3d.js?v=39';
-import { PaintingTextureManager } from './textures.js?v=39';
-import { GalleryUI } from './ui.js?v=38';
-import { CalendarView } from './calendar.js?v=38';
-import { PhotoViewer } from './viewer.js?v=38';
-import { TerrainView } from './terrain/terrain-view.js?v=38';
-import { MaquetaView } from './maqueta/maqueta-view.js?v=38';
-import { initCustomCursor } from './cursor.js?v=38';
-import { ProjectPage } from './proyecto.js?v=38';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=38';
+import { AudioEngine } from './audio.js?v=40';
+import { Gallery3D } from './gallery3d.js?v=40';
+import { PaintingTextureManager } from './textures.js?v=40';
+import { GalleryUI } from './ui.js?v=40';
+import { CalendarView } from './calendar.js?v=40';
+import { PhotoViewer } from './viewer.js?v=40';
+import { initCustomCursor } from './cursor.js?v=40';
+import { ProjectPage } from './proyecto.js?v=40';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=40';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {
@@ -79,8 +77,6 @@ async function bootstrap() {
   let gallery = null;
   let calendar = null;
   let viewer = null;
-  let terrain = null;
-  let maqueta = null;
 
   const ui = new GalleryUI(audio, {
     onEnterGallery: () => {
@@ -199,20 +195,13 @@ async function bootstrap() {
 
   viewer = new PhotoViewer({
     audio,
-    getSourceRect: (day) => {
-      if (maqueta.isOpen()) return maqueta.getPhotoScreenRect(day);
-      return terrain.isOpen() ? terrain.getPhotoScreenRect(day) : gallery.getPaintingScreenRect(day);
-    },
+    getSourceRect: (day) => gallery.getPaintingScreenRect(day),
     onOpen: () => {
-      // La sala (o el terreno, o la maqueta) deja de dibujarse mientras la tapa la foto
+      // La sala deja de dibujarse mientras la tapa la foto
       gallery.setPaused(true);
-      terrain.setPaused(true);
-      maqueta.setPaused(true);
     },
     onBeforeClose: () => {
-      if (maqueta.isOpen()) maqueta.setPaused(false);
-      else if (terrain.isOpen()) terrain.setPaused(false);
-      else gallery.setPaused(false);
+      gallery.setPaused(false);
     }
   });
 
@@ -234,49 +223,6 @@ async function bootstrap() {
   });
   // La sala deja de dibujarse solo cuando el calendario la tapa por completo
   calendar.onCovered = () => gallery.setPaused(true);
-
-  // Terreno de luz: vista independiente, se abre desde el mismo selector
-  terrain = new TerrainView({
-    textureManager,
-    audio,
-    getActiveDay: () => gallery.activeDay,
-    onFullscreen: (day) => {
-      if (viewer.isOpen()) return;
-      viewer.open(day, textureManager.getFullImageSrc(day));
-    },
-    onCovered: () => gallery.setPaused(true)
-  });
-  calendar.onEnterTerrain = () => {
-    if (gallery.mode === 'detail') gallery.closeDetail();
-    else if (gallery.mode === 'topdown') gallery.closeTopDown();
-    terrain.open();
-  };
-  calendar.onLeaveTerrain = (next) => {
-    terrain.close();
-    if (next === 'sala') gallery.setPaused(false);
-  };
-
-  // Maqueta: otra vista independiente (js/maqueta/), mismo selector y mismo visor
-  maqueta = new MaquetaView({
-    textureManager,
-    audio,
-    getConfig: () => GALLERY_CONFIG,
-    getActiveDay: () => gallery.activeDay,
-    onFullscreen: (day) => {
-      if (viewer.isOpen()) return;
-      viewer.open(day, textureManager.getFullImageSrc(day));
-    },
-    onCovered: () => gallery.setPaused(true)
-  });
-  calendar.onEnterMaqueta = () => {
-    if (gallery.mode === 'detail') gallery.closeDetail();
-    else if (gallery.mode === 'topdown') gallery.closeTopDown();
-    maqueta.open();
-  };
-  calendar.onLeaveMaqueta = (next) => {
-    maqueta.close();
-    if (next === 'sala') gallery.setPaused(false);
-  };
 
   const refreshGalleryIfChanged = async () => {
     const changedDays = await textureManager.syncManifestChanges();
