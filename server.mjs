@@ -4,6 +4,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -138,8 +139,17 @@ function getTodayDayIndex(year) {
   return Math.max(1, Math.min(daysInYear(year), diff));
 }
 
+/* Años en disco: se cachean unos segundos para no leer la carpeta en cada foto servida. */
+let yearsCache = { at: 0, years: [] };
+const YEARS_CACHE_MS = 10000;
+
+function invalidateYearsCache() {
+  yearsCache.at = 0;
+}
+
 /** Años que existen en disco (images/AAAA/) además del primero. */
 function yearsOnDisk() {
+  if (Date.now() - yearsCache.at < YEARS_CACHE_MS) return yearsCache.years;
   const years = [];
   try {
     for (const entry of fs.readdirSync(IMAGES_DIR, { withFileTypes: true })) {
@@ -150,6 +160,7 @@ function yearsOnDisk() {
   } catch {
     // Sin carpeta de imágenes todavía
   }
+  yearsCache = { at: Date.now(), years };
   return years;
 }
 
@@ -184,7 +195,8 @@ async function loadSchedule() {
 }
 
 async function setPublishAt(year, day, publishAt) {
-  const data = await loadSchedule();
+  // Se trabaja sobre una copia: si la escritura falla, lo que hay en memoria sigue igual que el disco
+  const data = structuredClone(await loadSchedule());
   const key = String(year);
   // Quien llama ya ha validado que la hora es futura: aquí solo se guarda o se quita
   if (publishAt) {
@@ -196,6 +208,7 @@ async function setPublishAt(year, day, publishAt) {
   }
   await fsp.mkdir(DATA_DIR, { recursive: true });
   await writeJsonAtomic(SCHEDULE_PATH, data);
+  schedule = data;
 }
 
 async function getPublishAt(year, day) {
@@ -206,9 +219,39 @@ async function getPublishAt(year, day) {
 
 /** Escribe JSON en un temporal y lo renombra: un corte a mitad no deja el archivo roto. */
 async function writeJsonAtomic(filePath, data, pretty = true) {
-  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(data, null, pretty ? 2 : 0) + '\n', 'utf8');
-  await fsp.rename(tmp, filePath);
+  // Empieza por punto: nunca se sirve al público aunque esté en images/
+  const tmp = tempPathFor(filePath);
+  try {
+    await fsp.writeFile(tmp, JSON.stringify(data, null, pretty ? 2 : 0) + '\n', 'utf8');
+    await fsp.rename(tmp, filePath);
+  } catch (err) {
+    await fsp.unlink(tmp).catch(() => {});
+    throw err;
+  }
+}
+
+function tempPathFor(finalPath) {
+  return path.join(path.dirname(finalPath), `.${path.basename(finalPath)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+}
+
+/** Borra temporales que quedaran de un corte (luz, reinicio) a mitad de una escritura. */
+async function cleanStaleTempFiles() {
+  const dirs = [ROOT_DIR, DATA_DIR, IMAGES_DIR];
+  for (const y of yearsOnDisk()) dirs.push(path.join(IMAGES_DIR, String(y)));
+  for (const d of [...dirs]) dirs.push(path.join(d, 'thumbs'), path.join(d, 'og'));
+  for (const dir of dirs) {
+    let entries = [];
+    try {
+      entries = await fsp.readdir(dir);
+    } catch {
+      continue;
+    }
+    for (const name of entries) {
+      if (/^\..+\.[0-9a-f]{8,12}\.tmp$/.test(name) || /\.json\.\d+\.[0-9a-f]{8}\.tmp$/.test(name)) {
+        await fsp.unlink(path.join(dir, name)).catch(() => {});
+      }
+    }
+  }
 }
 
 /* Los cambios del panel se aplican de uno en uno para que dos peticiones a la vez no se pisen. */
@@ -249,11 +292,27 @@ async function listDayFiles(dir, exts) {
   return out;
 }
 
-async function scanAndSyncManifest(year) {
+/* Los escaneos de un mismo año van en fila: uno lento que leyó la carpeta antes de una subida
+   no puede acabar después y pisar el manifest con la foto nueva ausente. */
+const scanQueues = new Map();
+
+function scanAndSyncManifest(year) {
+  const prev = scanQueues.get(year) || Promise.resolve();
+  const run = prev.then(() => scanAndSyncManifestNow(year), () => scanAndSyncManifestNow(year));
+  const tail = run.catch(() => {});
+  scanQueues.set(year, tail);
+  tail.then(() => {
+    if (scanQueues.get(year) === tail) scanQueues.delete(year);
+  });
+  return run;
+}
+
+async function scanAndSyncManifestNow(year) {
   const dir = yearDirAbs(year);
   const rel = yearDirRel(year);
   const total = daysInYear(year);
   await fsp.mkdir(dir, { recursive: true });
+  if (year !== BASE_YEAR) invalidateYearsCache();
 
   const photos = await listDayFiles(dir, SUPPORTED_EXTS);
   const thumbs = await listDayFiles(path.join(dir, 'thumbs'), ['.webp']);
@@ -367,6 +426,9 @@ const AUTH_MAX_FAILS = 10;
 const AUTH_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_MAX_FAILS_ALL = 200; // tope global por si la IP viene falseada en las cabeceras
 const authFails = new Map();
+// IPs que han entrado bien hace poco: el tope global (pensado para IPs falseadas) no las deja fuera
+const TRUSTED_IP_MS = 30 * 24 * 60 * 60 * 1000;
+const trustedIps = new Map();
 
 function clientIp(req) {
   const remote = req.socket.remoteAddress || '';
@@ -390,8 +452,14 @@ function activeFails(key) {
   return entry.count;
 }
 
+function isTrustedIp(ip) {
+  const at = trustedIps.get(ip);
+  return Boolean(at && Date.now() - at < TRUSTED_IP_MS);
+}
+
 function authBlocked(ip) {
-  return activeFails(ip) >= AUTH_MAX_FAILS || activeFails('*') >= AUTH_MAX_FAILS_ALL;
+  if (activeFails(ip) >= AUTH_MAX_FAILS) return true;
+  return activeFails('*') >= AUTH_MAX_FAILS_ALL && !isTrustedIp(ip);
 }
 
 function noteAuthFail(ip) {
@@ -406,6 +474,7 @@ function noteAuthFail(ip) {
 setInterval(() => {
   const now = Date.now();
   for (const [ip, entry] of authFails) if (now - entry.first > AUTH_WINDOW_MS) authFails.delete(ip);
+  for (const [ip, at] of trustedIps) if (now - at > TRUSTED_IP_MS) trustedIps.delete(ip);
 }, AUTH_WINDOW_MS).unref();
 
 /** Rechaza cambios del panel lanzados desde otra web (el navegador reenvía la contraseña guardada). */
@@ -429,7 +498,8 @@ function setSecurityHeaders(req, res) {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'");
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   if (req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   }
@@ -459,6 +529,7 @@ function checkAdminAuth(req, res) {
     const pass = sepIndex >= 0 ? decoded.slice(sepIndex + 1) : '';
     if (safeEqual(pass, ADMIN_PASSWORD)) {
       authFails.delete(ip);
+      if (trustedIps.size < 50 || trustedIps.has(ip)) trustedIps.set(ip, Date.now());
       return true;
     }
     noteAuthFail(ip);
@@ -492,6 +563,12 @@ function sendText(res, status, body, type = 'text/plain; charset=utf-8', cache =
 
 function readRequestBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
+    // Si el tamaño declarado ya pasa del límite, se rechaza sin recibir nada (el 413 llega al panel)
+    const declared = Number.parseInt(req.headers['content-length'] || '', 10);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      reject(Object.assign(new Error('Archivo demasiado grande'), { statusCode: 413, closeConnection: true }));
+      return;
+    }
     const chunks = [];
     let total = 0;
 
@@ -641,7 +718,7 @@ function readPublishMode(raw) {
 
 /** Escribe un archivo en un temporal del mismo directorio, con fsync, y devuelve su ruta. */
 async function writeTempFile(finalPath, data) {
-  const tmp = path.join(path.dirname(finalPath), `.${path.basename(finalPath)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  const tmp = tempPathFor(finalPath);
   const fh = await fsp.open(tmp, 'wx');
   try {
     await fh.writeFile(data);
@@ -656,8 +733,18 @@ async function writeTempFile(finalPath, data) {
   return tmp;
 }
 
-async function handleApiPhotoUpload(req, res, year, day, rawPublishAt) {
-  const body = await readRequestBody(req, MAX_UPLOAD_BYTES);
+/** Escribe un archivo entero de una vez: o queda el nuevo o el anterior, nunca uno a medias. */
+async function writeFileAtomic(finalPath, data) {
+  const tmp = await writeTempFile(finalPath, data);
+  try {
+    await fsp.rename(tmp, finalPath);
+  } catch (err) {
+    await removeIfExists(tmp).catch(() => {});
+    throw err;
+  }
+}
+
+async function handleApiPhotoUpload(body, res, year, day, rawPublishAt) {
   if (!isValidWebpBuffer(body)) {
     sendJson(res, 400, { error: 'Formato inválido: la imagen debe enviarse en WebP.' });
     return;
@@ -712,13 +799,12 @@ async function handleApiPhotoUpload(req, res, year, day, rawPublishAt) {
   });
 }
 
-async function handleApiVariantUpload(req, res, year, day, kind) {
+async function handleApiVariantUpload(body, res, year, day, kind) {
   const { full } = await getManifest(year);
   if (!full.filesByDay[day]) {
     sendJson(res, 400, { error: 'Ese día no tiene foto.' });
     return;
   }
-  const body = await readRequestBody(req, MAX_VARIANT_BYTES);
   const isWebp = kind === 'thumb';
   if (isWebp ? !isValidWebpBuffer(body) : !isValidJpegBuffer(body)) {
     sendJson(res, 400, { error: isWebp ? 'La miniatura debe ser WebP.' : 'La imagen para compartir debe ser JPEG.' });
@@ -727,13 +813,12 @@ async function handleApiVariantUpload(req, res, year, day, kind) {
   const sub = { thumb: 'thumbs', og: 'og' }[kind];
   const dir = path.join(yearDirAbs(year), sub);
   await fsp.mkdir(dir, { recursive: true });
-  await fsp.writeFile(path.join(dir, `${pad4(day)}.${isWebp ? 'webp' : 'jpg'}`), body);
+  await writeFileAtomic(path.join(dir, `${pad4(day)}.${isWebp ? 'webp' : 'jpg'}`), body);
   await scanAndSyncManifest(year);
   sendJson(res, 200, { ok: true, year, day, kind });
 }
 
-async function handleApiCaption(req, res, year, day) {
-  const body = await readRequestBody(req, 4096);
+async function handleApiCaption(body, res, year, day) {
   let text = '';
   try {
     text = String(JSON.parse(body.toString('utf8') || '{}').caption || '');
@@ -751,7 +836,7 @@ async function handleApiCaption(req, res, year, day) {
   sendJson(res, 200, { ok: true, year, day, caption: text });
 }
 
-async function handleApiSchedule(req, res, year, day) {
+async function handleApiSchedule(body, res, year, day) {
   const { full } = await getManifest(year);
   if (!full.filesByDay[day]) {
     sendJson(res, 400, { error: 'Ese día no tiene foto.' });
@@ -759,7 +844,7 @@ async function handleApiSchedule(req, res, year, day) {
   }
   let raw = null;
   try {
-    raw = JSON.parse((await readRequestBody(req, 1024)).toString('utf8') || '{}').publishAt;
+    raw = JSON.parse(body.toString('utf8') || '{}').publishAt;
   } catch {
     sendJson(res, 400, { error: 'Fecha no válida.' });
     return;
@@ -811,10 +896,10 @@ async function readProyecto() {
   return { text, photo, isDefault: text === DEFAULT_PROYECTO_TEXT };
 }
 
-async function handleApiProyectoText(req, res) {
+async function handleApiProyectoText(body, res) {
   let text = '';
   try {
-    text = String(JSON.parse((await readRequestBody(req, 32 * 1024)).toString('utf8') || '{}').text || '');
+    text = String(JSON.parse(body.toString('utf8') || '{}').text || '');
   } catch {
     sendJson(res, 400, { error: 'Texto no válido.' });
     return;
@@ -830,19 +915,26 @@ async function handleApiProyectoText(req, res) {
   sendJson(res, 200, await readProyecto());
 }
 
-async function handleApiProyectoPhoto(req, res) {
-  const body = await readRequestBody(req, MAX_UPLOAD_BYTES);
+async function handleApiProyectoPhoto(body, res) {
   if (!isValidWebpBuffer(body)) {
     sendJson(res, 400, { error: 'El retrato debe enviarse en WebP.' });
     return;
   }
   await fsp.mkdir(IMAGES_DIR, { recursive: true });
-  await fsp.writeFile(PROYECTO_PHOTO, body);
+  await writeFileAtomic(PROYECTO_PHOTO, body);
   sendJson(res, 200, await readProyecto());
 }
 
 /** Copia de seguridad: descarga images/ y data/ en un .tar.gz. */
+let backupRunning = false;
+
 function handleApiBackup(res) {
+  // Comprimir todas las fotos cuesta CPU: una copia a la vez
+  if (backupRunning) {
+    sendJson(res, 429, { error: 'Ya hay una copia de seguridad en curso.' });
+    return;
+  }
+  backupRunning = true;
   const parts = ['images'];
   if (fs.existsSync(DATA_DIR)) parts.push('data');
   const stamp = todayIso();
@@ -868,7 +960,11 @@ function handleApiBackup(res) {
   };
   tar.on('error', (err) => fail(err.message));
   tar.on('close', (code) => {
+    backupRunning = false;
     if (code !== 0) fail(`tar salió con código ${code}. ${stderr.trim()}`);
+  });
+  tar.on('error', () => {
+    backupRunning = false;
   });
 }
 
@@ -901,6 +997,12 @@ setInterval(() => {
 }, 15000).unref();
 
 async function handleApiHit(req, res) {
+  // Otras webs no pueden inflar las visitas
+  if (isCrossSiteWrite(req)) {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
   const body = await readRequestBody(req, 512);
   let payload = {};
   try {
@@ -1090,7 +1192,8 @@ async function buildPageMeta(year, day, page = null) {
 async function servePage(res, method, year, day = null, page = null) {
   const template = await getIndexTemplate();
   const meta = await buildPageMeta(year, day, page);
-  const html = template.replace(/<!--SEO:START-->[\s\S]*?<!--SEO:END-->/, meta);
+  // Con función: un «$&» o «$'» en un pie de foto no se interpreta como patrón de reemplazo
+  const html = template.replace(/<!--SEO:START-->[\s\S]*?<!--SEO:END-->/, () => meta);
   if (method === 'HEAD') {
     res.writeHead(200, { 'Content-Type': MIME_TYPES['.html'], 'Cache-Control': 'no-store' });
     res.end();
@@ -1283,9 +1386,14 @@ async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false,
     return;
   }
 
+  let fh = null;
   try {
-    const stat = await fsp.stat(normalizedTarget);
+    // Se abre primero y se mide el archivo abierto: si el panel lo sustituye o borra a la vez,
+    // se sirve entero el que se abrió (antes, un borrado en ese instante tiraba el proceso)
+    fh = await fsp.open(normalizedTarget, 'r');
+    const stat = await fh.stat();
     if (!stat.isFile()) {
+      await fh.close();
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('No encontrado');
       return;
@@ -1308,13 +1416,18 @@ async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false,
     });
 
     if (method === 'HEAD') {
+      await fh.close();
       res.end();
       return;
     }
 
-    fs.createReadStream(normalizedTarget).pipe(res);
+    const stream = fh.createReadStream({ autoClose: true });
+    fh = null;
+    // pipeline cierra el archivo si el visitante corta la descarga y recoge los errores de lectura
+    pipeline(stream, res).catch(() => {});
   } catch (err) {
-    if (err?.code === 'ENOENT') {
+    await fh?.close().catch(() => {});
+    if (err?.code === 'ENOENT' || err?.code === 'EISDIR' || err?.code === 'ENOTDIR') {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Archivo no encontrado');
       return;
@@ -1347,8 +1460,10 @@ const server = http.createServer(async (req, res) => {
 
     // Rutas protegidas bajo /admin y /api/admin
     if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin.html' || pathname.startsWith('/api/admin')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       if (!checkAdminAuth(req, res)) return;
     }
+    if (pathname.startsWith('/api/')) res.setHeader('X-Robots-Tag', 'noindex');
 
     if (pathname === '/admin/') {
       res.writeHead(302, { Location: '/admin' });
@@ -1371,17 +1486,21 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (pathname === '/api/admin/proyecto' && (method === 'PUT' || method === 'POST')) {
-        await serialized(() => handleApiProyectoText(req, res));
+        const body = await readRequestBody(req, 32 * 1024);
+        await serialized(() => handleApiProyectoText(body, res));
         return;
       }
       if (pathname === '/api/admin/proyecto/foto') {
         if (method === 'PUT' || method === 'POST') {
-          await serialized(() => handleApiProyectoPhoto(req, res));
+          const body = await readRequestBody(req, MAX_UPLOAD_BYTES);
+          await serialized(() => handleApiProyectoPhoto(body, res));
           return;
         }
         if (method === 'DELETE') {
-          await removeIfExists(PROYECTO_PHOTO);
-          sendJson(res, 200, await readProyecto());
+          await serialized(async () => {
+            await removeIfExists(PROYECTO_PHOTO);
+            sendJson(res, 200, await readProyecto());
+          });
           return;
         }
       }
@@ -1416,12 +1535,16 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 400, { error: `Día fuera de rango (1..${daysInYear(year)}).` });
           return;
         }
+        // El cuerpo se recibe antes de entrar en la cola: una subida lenta desde el móvil
+        // no deja esperando al resto de cambios del panel
         if (!sub && (method === 'POST' || method === 'PUT')) {
-          await serialized(() => handleApiPhotoUpload(req, res, year, day, reqUrl.searchParams.get('publishAt')));
+          const body = await readRequestBody(req, MAX_UPLOAD_BYTES);
+          await serialized(() => handleApiPhotoUpload(body, res, year, day, reqUrl.searchParams.get('publishAt')));
           return;
         }
         if (sub === 'schedule' && (method === 'POST' || method === 'PUT')) {
-          await serialized(() => handleApiSchedule(req, res, year, day));
+          const body = await readRequestBody(req, 1024);
+          await serialized(() => handleApiSchedule(body, res, year, day));
           return;
         }
         if (!sub && method === 'DELETE') {
@@ -1429,11 +1552,13 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         if ((sub === 'thumb' || sub === 'og') && (method === 'POST' || method === 'PUT')) {
-          await serialized(() => handleApiVariantUpload(req, res, year, day, sub));
+          const body = await readRequestBody(req, MAX_VARIANT_BYTES);
+          await serialized(() => handleApiVariantUpload(body, res, year, day, sub));
           return;
         }
         if (sub === 'caption' && (method === 'POST' || method === 'PUT')) {
-          await serialized(() => handleApiCaption(req, res, year, day));
+          const body = await readRequestBody(req, 4096);
+          await serialized(() => handleApiCaption(body, res, year, day));
           return;
         }
       }
@@ -1532,6 +1657,7 @@ const server = http.createServer(async (req, res) => {
     // Los errores internos (rutas de disco, etc.) van al log, no al visitante
     if (!err?.statusCode) console.error(err);
     if (!res.headersSent) {
+      if (err?.closeConnection) res.setHeader('Connection', 'close');
       sendJson(res, status, { error: err?.statusCode ? err.message : 'Error interno del servidor' });
     } else {
       res.end();
@@ -1544,6 +1670,7 @@ for (const year of adminYears()) {
   await scanAndSyncManifest(year);
 }
 await loadStats();
+await cleanStaleTempFiles();
 
 // Publicación programada: cuando llega la hora de una foto, se rehace el manifest público
 setInterval(() => {

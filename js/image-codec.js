@@ -27,7 +27,11 @@ function decodeViaTag(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.onload = () => {
+      // Ya decodificada: el enlace al archivo (decenas de MB en el móvil) puede soltarse
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
     img.onerror = () => {
       URL.revokeObjectURL(url);
       reject(new Error('No se pudo leer la imagen'));
@@ -85,6 +89,10 @@ let wasmEncoder = null;
 async function encodeWithWasm(canvas, quality) {
   if (!wasmEncoder) {
     wasmEncoder = import('/js/vendor/webp/encode.js').then((m) => m.default);
+    // Si falla la descarga (cobertura), el siguiente intento vuelve a probar
+    wasmEncoder.catch(() => {
+      wasmEncoder = null;
+    });
   }
   const encode = await wasmEncoder;
   const ctx = canvas.getContext('2d');

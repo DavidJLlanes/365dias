@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=40';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=40';
-import { createGallerySpotlights } from './spotlights.js?v=40';
-import { createGalleryCeiling } from './ceiling.js?v=40';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=40';
-import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=40';
-import { PostFX, postFxEnabled } from './postfx.js?v=40';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=41';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=41';
+import { createGallerySpotlights } from './spotlights.js?v=41';
+import { createGalleryCeiling } from './ceiling.js?v=41';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=41';
+import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=41';
+import { PostFX, postFxEnabled } from './postfx.js?v=41';
 
 const TWO_PI = Math.PI * 2;
 
@@ -100,6 +100,12 @@ export class Gallery3D {
 
     // Colecciones de escena
     this.paintings = [];
+    // Cuadros a resolución completa, del menos al más reciente. Cada uno ocupa ~8 MB de GPU:
+    // sin tope, recorrer la sala en el móvil acaba agotando la memoria y perdiendo el WebGL
+    this.fullLru = new Map();
+    const lowMemory = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+      || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+    this.maxFullTextures = lowMemory ? 36 : 96;
     this.paintingMeshes = [];
     this.bokehParticles = null;
     this.bokehUniforms = null;
@@ -355,6 +361,7 @@ export class Gallery3D {
   ensureDayLoaded(dayIndex, quality = 'full') {
     const item = this.paintings[dayIndex - 1];
     const want = quality === 'thumb' ? 1 : 2;
+    if (item && want === 2 && item.level === 2) this.touchFull(dayIndex);
     if (!item || item.level >= want || item.loadingLevel >= want) return Promise.resolve();
     item.loadingLevel = want;
     const generation = item.generation || 0;
@@ -364,7 +371,34 @@ export class Gallery3D {
       item.artMat.color.setHex(0xffffff);
       item.artMat.needsUpdate = true;
       item.level = want;
-      if (want === 2) this.textureManager.releaseThumb(dayIndex);
+      if (want === 2) {
+        this.textureManager.releaseThumb(dayIndex);
+        this.touchFull(dayIndex);
+      }
+    });
+  }
+
+  /** Marca un cuadro completo como recién usado y baja a miniatura los más antiguos si sobran. */
+  touchFull(dayIndex) {
+    this.fullLru.delete(dayIndex);
+    this.fullLru.set(dayIndex, true);
+    while (this.fullLru.size > this.maxFullTextures) {
+      const oldest = this.fullLru.keys().next().value;
+      if (oldest === dayIndex) break;
+      this.downgradeToThumb(oldest);
+    }
+  }
+
+  downgradeToThumb(dayIndex) {
+    this.fullLru.delete(dayIndex);
+    const item = this.paintings[dayIndex - 1];
+    if (!item || item.level < 2) return;
+    item.level = 0;
+    item.loadingLevel = 0;
+    this.ensureDayLoaded(dayIndex, 'thumb').then(() => {
+      // Solo se libera si el cuadro ya no la está usando (pudo volver a pedirse entera)
+      const full = this.textureManager.peekFull(dayIndex);
+      if (full && item.artMat.map !== full && item.level < 2) this.textureManager.releaseFull(dayIndex);
     });
   }
 
@@ -376,6 +410,7 @@ export class Gallery3D {
       item.level = 0;
       item.loadingLevel = 0;
       item.generation = (item.generation || 0) + 1;
+      this.fullLru.delete(dayIndex);
     }
     for (const dayIndex of days) {
       this.ensureDayLoaded(dayIndex);
