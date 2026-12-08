@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=33';
+import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=34';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=1';
 
 const OUT_W = GALLERY_CONFIG.photoExportWidth || 1000;
@@ -7,6 +7,9 @@ const WEBP_QUALITY = GALLERY_CONFIG.photoWebpQuality || 0.8;
 // Miniatura para la vista cenital y el archivo, e imagen para compartir en redes
 const THUMB_W = 200;
 const THUMB_H = 286;
+// Miniatura diminuta para el Terreno de luz (misma proporción 100 : 143)
+const MINI_W = 80;
+const MINI_H = 114;
 const OG_W = 1200;
 const OG_H = 630;
 
@@ -479,12 +482,14 @@ class AdminApp {
     return new Promise((resolve) => {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
-      if (kind === 'thumb') {
-        canvas.width = THUMB_W;
-        canvas.height = THUMB_H;
+      if (kind === 'thumb' || kind === 'mini') {
+        const w = kind === 'mini' ? MINI_W : THUMB_W;
+        const h = kind === 'mini' ? MINI_H : THUMB_H;
+        canvas.width = w;
+        canvas.height = h;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(image, 0, 0, THUMB_W, THUMB_H);
-        canvasToWebp(canvas, 0.8).then(resolve, () => resolve(null));
+        ctx.drawImage(image, 0, 0, w, h);
+        canvasToWebp(canvas, kind === 'mini' ? 0.72 : 0.8).then(resolve, () => resolve(null));
         return;
       }
       // Imagen para compartir: la foto centrada sobre negro, con fecha y marca discretas
@@ -508,14 +513,14 @@ class AdminApp {
     });
   }
 
-  async uploadVariants(day, image, kinds = ['thumb', 'og']) {
+  async uploadVariants(day, image, kinds = ['thumb', 'mini', 'og']) {
     this.variantDay = day;
     for (const kind of kinds) {
       const blob = await this.renderVariantBlob(image, kind);
       if (!blob) continue;
       const res = await fetch(this.apiUrl(`/api/admin/photos/${day}/${kind}`), {
         method: 'POST',
-        headers: { 'Content-Type': kind === 'thumb' ? 'image/webp' : 'image/jpeg' },
+        headers: { 'Content-Type': kind === 'og' ? 'image/jpeg' : 'image/webp' },
         body: blob
       });
       if (!res.ok) throw new Error('No se pudo guardar la miniatura');
@@ -535,7 +540,7 @@ class AdminApp {
   async backfillVariants() {
     if (this.variantsRunning) return;
     const year = this.year;
-    const missing = this.photos.filter((p) => p.hasPhoto && (!p.hasThumb || !p.hasOg));
+    const missing = this.photos.filter((p) => p.hasPhoto && (!p.hasThumb || !p.hasOg || !p.hasMini));
     if (missing.length === 0) return;
     this.variantsRunning = true;
     let done = 0;
@@ -550,9 +555,11 @@ class AdminApp {
           const kinds = [];
           if (!p.hasThumb) kinds.push('thumb');
           if (!p.hasOg) kinds.push('og');
+          if (!p.hasMini) kinds.push('mini');
           await this.uploadVariants(p.day, img, kinds);
           p.hasThumb = true;
           p.hasOg = true;
+          p.hasMini = true;
         } catch {
           // Se reintentará la próxima vez que se abra el panel
         }

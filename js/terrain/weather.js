@@ -8,13 +8,13 @@
  * Todo se mueve en la GPU; la CPU solo cambia unos pocos uniformes por fotograma.
  */
 import * as THREE from 'three';
-import { rng } from './seasons.js?v=33';
+import { rng } from './seasons.js?v=34';
 
 const BOX = new THREE.Vector3(30, 11, 36);
 
 /* Cada tipo: cantidad, velocidad de caída, vaivén, tamaño, color y forma */
 const KINDS = {
-  snow: { count: 1600, fall: 0.9, sway: 0.35, size: 0.075, color: '#eef3ff', shape: 0, spin: 0 },
+  snow: { count: 1100, fall: 0.8, sway: 0.35, size: 0.06, color: '#eef3ff', shape: 0, spin: 0 },
   rain: { count: 1400, fall: 11, sway: 0.0, size: 0.5, color: '#b9c6d6', shape: 1, spin: 0 },
   petals: { count: 520, fall: 0.45, sway: 0.9, size: 0.12, color: '#f6cfdc', shape: 2, spin: 2.2 },
   pollen: { count: 700, fall: -0.16, sway: 0.4, size: 0.05, color: '#ffe3a1', shape: 3, spin: 0 },

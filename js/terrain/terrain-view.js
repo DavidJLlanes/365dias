@@ -7,11 +7,13 @@
  *   pantalla completa con el visor de siempre (misma X).
  * - Con ratón: el prisma bajo el puntero se eleva y la cámara sigue al puntero (paralaje).
  */
-import { GALLERY_CONFIG } from '../config.js?v=33';
-import { Landscape } from './landscape.js?v=33';
-import { collectLight } from './light.js?v=33';
-import { cellOf, monthOfDay, rowCount } from './layout.js?v=33';
-import { ScrollPhysics } from './physics.js?v=33';
+import { GALLERY_CONFIG } from '../config.js?v=34';
+import { Landscape } from './landscape.js?v=34';
+import { collectDays } from './light.js?v=34';
+import { Ambience } from './ambience.js?v=34';
+import { cellOf, monthOfDay, rowCount } from './layout.js?v=34';
+import { ScrollPhysics } from './physics.js?v=34';
+import { HERO_CSS_H, HERO_CSS_W, quadToMatrix3d } from './hero.js?v=34';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -44,6 +46,7 @@ function buildDom() {
     <canvas class="tr-canvas" aria-hidden="true"></canvas>
     <div class="tr-touch"></div>
     <div class="tr-vignette" aria-hidden="true"></div>
+    <img class="tr-hero" alt="" decoding="async" draggable="false" width="${HERO_CSS_W}" height="${HERO_CSS_H}" />
     <header class="tr-head" aria-live="polite">
       <span class="tr-title"></span>
       <span class="tr-sub"></span>
@@ -77,6 +80,7 @@ export class TerrainView {
     this.landscape = null;
     this.cancelLight = null;
     this.scroll = new ScrollPhysics();
+    this.ambience = new Ambience(audio);
     this.lastMonth = -1;
 
     this.root = buildDom();
@@ -88,6 +92,7 @@ export class TerrainView {
     this.rail = this.root.querySelector('.tr-rail');
     this.railDot = this.root.querySelector('.tr-rail-dot');
     this.closeBtn = this.root.querySelector('.tr-close');
+    this.heroImg = this.root.querySelector('.tr-hero');
 
     this.bind();
   }
@@ -222,7 +227,7 @@ export class TerrainView {
     const ls = this.landscape;
     if (!ls) return;
     if (this.zoomed()) {
-      if (ls.hitsCard(x, y)) {
+      if (ls.hitsPhoto(x, y)) {
         this.audio?.playEffect('click');
         this.landscape.renderOnce();
         this.onFullscreen?.(ls.selected);
@@ -252,10 +257,47 @@ export class TerrainView {
     this.audio?.playEffect('click');
     this.scroll.stop();
     this.landscape.setHover(null);
-    this.landscape.focusDay(day, this.textures.getFullImageSrc(day));
+    this.loadHero(day);
+    this.landscape.focusDay(day);
     this.root.classList.add('is-zoomed');
     const date = new Date(Date.UTC(this.year, 0, day));
     this.setHeader(`${date.getUTCDate()} ${MONTHS[date.getUTCMonth()].toLowerCase()}`, `Día ${day}`, 0);
+  }
+
+  /** Miniatura al momento y la foto completa en cuanto esté decodificada (sin salto). */
+  loadHero(day) {
+    const img = this.heroImg;
+    const token = (this.heroToken = Symbol('hero'));
+    const full = this.textures.getFullImageSrc(day);
+    const quick = this.textures.getThumbUrlForDay(day) || this.miniUrl(day) || full;
+    img.src = quick;
+    if (full && full !== quick) {
+      const pre = new Image();
+      pre.decoding = 'async';
+      pre.src = full;
+      pre.decode().then(() => {
+        if (this.heroToken === token) img.src = full;
+      }).catch(() => {});
+    }
+  }
+
+  /** Coloca la <img> de la foto sobre su plano 3D (lo llama el paisaje cada fotograma). */
+  placeHero(quad, alpha) {
+    const img = this.heroImg;
+    if (!quad || alpha <= 0.001) {
+      if (this.heroShown) {
+        img.style.opacity = '0';
+        img.style.visibility = 'hidden';
+        this.heroShown = false;
+      }
+      return;
+    }
+    if (!this.heroShown) {
+      img.style.visibility = 'visible';
+      this.heroShown = true;
+    }
+    img.style.opacity = alpha.toFixed(3);
+    img.style.transform = quadToMatrix3d(quad, HERO_CSS_W, HERO_CSS_H);
   }
 
   unfocus() {
@@ -268,7 +310,7 @@ export class TerrainView {
 
   getPhotoScreenRect(day) {
     if (!this.landscape || this.landscape.selected !== day) return null;
-    return this.landscape.cardScreenRect();
+    return this.landscape.photoScreenRect();
   }
 
   setPaused(paused) {
@@ -352,14 +394,21 @@ export class TerrainView {
       if (this.textures.hasPhoto(d)) days.push(d);
       else if (!this.demo) this.landscape.markEmpty(d, d > today);
     }
-    this.cancelLight = collectLight({
+    this.cancelLight = collectDays({
       year: this.year,
       total: this.total,
       days,
       demo: this.demo,
-      urlFor: (d) => this.textures.getThumbUrlForDay(d) || this.textures.getImageUrlForDay(d),
-      onValue: (d, value) => this.landscape.setLight(d, value, 0.2)
+      // La miniatura diminuta (80 × 114) si existe; si no, la normal
+      urlFor: (d) => this.miniUrl(d) || this.textures.getThumbUrlForDay(d) || this.textures.getImageUrlForDay(d),
+      onValue: (d, value) => this.landscape.setLight(d, value, 0.2),
+      onThumb: (d, img) => this.landscape.setThumb(d, img)
     });
+  }
+
+  miniUrl(day) {
+    const mini = this.textures.manifest?.minisByDay?.[day];
+    return mini ? `/${mini}` : null;
   }
 
   /* ---------------------------------------------------------------- Abrir / cerrar */
@@ -375,6 +424,8 @@ export class TerrainView {
     this.landscape = new Landscape(this.canvas, { year, total });
     this.landscape.onFocusRow = (row) => this.updateMonth(row);
     this.landscape.onBeforeStep = (dt) => this.stepPhysics(dt);
+    this.landscape.onAtmosphere = (atmo) => this.ambience.update(atmo);
+    this.landscape.onHero = (quad, alpha) => this.placeHero(quad, alpha);
   }
 
   open() {
@@ -392,8 +443,10 @@ export class TerrainView {
     this.layoutScroll();
     ls.unfocus();
     ls.zoom.set(0);
+    ls.lift.set(0);
+    ls.glow.set(0);
     ls.selected = null;
-    ls.card.visible = false;
+    this.placeHero(null, 0);
     this.lastMonth = -1;
     this.loadLight();
 
@@ -405,6 +458,7 @@ export class TerrainView {
     ls.playIntro();
     ls.setPaused(false);
     ls.start();
+    this.ambience.setActive(true);
 
     this.fade?.cancel();
     this.fade = animate(this.root, [{ opacity: 0 }, { opacity: 1 }], { duration: 700 });
@@ -431,6 +485,7 @@ export class TerrainView {
     this.root.setAttribute('aria-hidden', 'true');
     this.cancelLight?.();
     this.cancelLight = null;
+    this.ambience.setActive(false);
 
     this.fade?.cancel();
     this.fade = animate(this.root, [{ opacity: 1 }, { opacity: 0 }], { duration: 560 });
@@ -439,6 +494,7 @@ export class TerrainView {
       this.state = 'closed';
       this.root.classList.remove('is-open', 'is-zoomed');
       this.landscape?.stop();
+      this.placeHero(null, 0);
     };
     if (this.fade) this.fade.finished.then(done, done); else done();
   }

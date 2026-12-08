@@ -9,40 +9,49 @@
  * bruma baja y niebla con dispersión hacia el sol.
  */
 import * as THREE from 'three';
-import { mixSeasons } from './seasons.js?v=33';
+import { mixSeasons } from './seasons.js?v=34';
 
-/* [invierno, primavera, verano, otoño] */
+/* [invierno, primavera, verano, otoño]
+   Una sola luz con carácter por estación, sobre un fondo casi negro:
+   amanecer frío, lluvia suave, sol rasante dorado y atardecer. */
 export const SEASON_TABLE = {
-  // Sol: altura en grados y color. En invierno bajo y frío; en verano alto y dorado.
-  sunElevation: [13, 34, 52, 22],
-  sunColor: ['#c7d3f2', '#fff0d8', '#ffd59a', '#ffb06a'],
-  sunIntensity: [1.9, 2.7, 3.4, 2.4],
-  skyLight: ['#9fb0cc', '#a9c2d2', '#b7c4d6', '#a8927c'],
-  groundLight: ['#1d222c', '#1f2a1c', '#33291a', '#2c1c12'],
-  ambient: [0.85, 0.8, 0.8, 0.7],
-  // Cielo y niebla (el horizonte se funde con la niebla)
-  zenith: ['#141b2a', '#3b5a78', '#4d6f96', '#3a3040'],
-  horizon: ['#5a6578', '#9fb0b2', '#e2c99c', '#a07a5e'],
-  fogDensity: [0.042, 0.03, 0.022, 0.03],
-  exposure: [0.95, 1.02, 1.1, 0.98],
-  // Nubes: cobertura 0..1 y color
-  cloudCover: [0.58, 0.4, 0.2, 0.48],
-  cloudColor: ['#c3cad6', '#f2f2ee', '#fff6e6', '#e9c9ac'],
-  // Bruma baja entre los prismas
-  mist: [0.42, 0.22, 0.04, 0.32],
-  // Viento (dirección X) y tiempo: nieve, lluvia, pétalos, polen/polvo de luz, hojas
-  wind: [0.35, 0.45, 0.18, 1.0],
+  sunElevation: [9, 32, 22, 7],
+  sunColor: ['#b8c8f6', '#e6edf5', '#ffc788', '#ffa070'],
+  sunIntensity: [1.9, 1.3, 3.8, 2.9],
+  skyLight: ['#3a4560', '#4c5a68', '#3b3428', '#3d2c26'],
+  groundLight: ['#07080b', '#090b0c', '#0f0b07', '#0d0806'],
+  ambient: [0.55, 0.8, 0.42, 0.42],
+  zenith: ['#03050a', '#06090c', '#090705', '#090504'],
+  horizon: ['#0c1220', '#121820', '#24180c', '#26120a'],
+  fogDensity: [0.032, 0.036, 0.022, 0.026],
+  exposure: [1.02, 1.0, 1.04, 1.0],
+  // Las nubes no se ven: solo su sombra cruza el paisaje
+  cloudCover: [0.42, 0.62, 0.22, 0.38],
+  mist: [0.32, 0.26, 0.0, 0.38],
+  wind: [0.35, 0.4, 0.15, 0.95],
   snow: [1, 0, 0, 0],
-  rain: [0, 0.6, 0, 0.18],
-  petals: [0, 0.8, 0.05, 0],
-  pollen: [0, 0.25, 1, 0.1],
-  leaves: [0, 0, 0.05, 1],
-  shafts: [0.08, 0.45, 0.9, 0.35]
+  petals: [0, 0.45, 0.04, 0],
+  pollen: [0, 0.1, 1, 0.08],
+  leaves: [0, 0, 0.04, 1],
+  shafts: [0.1, 0.15, 0.85, 0.45]
 };
 
 const mixScalar = (w, arr) => arr.reduce((acc, v, i) => acc + v * w[i], 0);
+const bump = (phase, center, width) => {
+  let d = Math.abs(phase - center);
+  d = Math.min(d, 1 - d);
+  return Math.exp(-(d * d) / (2 * width * width));
+};
 
-/** Uniformes que comparten suelo, prismas, árboles, nubes y partículas. */
+/** Lluvias de abril (y un poco en otoño). El suelo sigue mojado algo más que la lluvia. */
+export function rainAt(phase) {
+  return Math.min(1, bump(phase, 0.285, 0.045) + bump(phase, 0.86, 0.03) * 0.35);
+}
+export function wetAt(phase) {
+  return Math.min(1, bump(phase, 0.29, 0.07) * 1.05 + bump(phase, 0.86, 0.05) * 0.4);
+}
+
+/** Uniformes que comparten suelo, prismas y partículas. */
 export function createSharedUniforms() {
   return {
     uTime: { value: 0 },
@@ -53,54 +62,56 @@ export function createSharedUniforms() {
     uFogDensity: { value: 0.02 },
     uFogStart: { value: 10 },
     uCloudCover: { value: 0.5 },
-    uCloudColor: { value: new THREE.Color() },
     uCloudY: { value: 7.5 },
     uMist: { value: 0.3 },
     uWind: { value: 0.4 },
+    uWet: { value: 0 },
     uWindOffset: { value: new THREE.Vector2() }
   };
 }
 
 /**
- * Calcula el clima para unos pesos de estación y lo vuelca en luces y uniformes.
- * Devuelve el objeto con los valores mezclados (para el tiempo y la exposición).
+ * Calcula el clima para una fase del año y lo vuelca en luces y uniformes.
+ * El sol también gira despacio a lo largo del año: al hacer scroll las sombras
+ * rotan, como si pasara el día.
  */
-export function applyAtmosphere(weights, { shared, sun, hemi, renderer }, out = {}) {
+export function applyAtmosphere(phase, weights, { shared, sun, hemi, renderer }, out = {}) {
   const T = SEASON_TABLE;
   const elev = THREE.MathUtils.degToRad(mixScalar(weights, T.sunElevation));
-  // El sol viene de atrás a la izquierda: contraluz suave y sombras largas hacia la cámara
-  const az = THREE.MathUtils.degToRad(-128);
+  const az = THREE.MathUtils.degToRad(-150 + phase * 120);
   const dir = shared.uSunDir.value.set(Math.cos(elev) * Math.sin(az), Math.sin(elev), Math.cos(elev) * Math.cos(az)).normalize();
 
+  const rain = rainAt(phase);
   mixSeasons(weights, T.sunColor, shared.uSunColor.value);
   mixSeasons(weights, T.horizon, shared.uFogColor.value);
   mixSeasons(weights, T.zenith, shared.uZenith.value);
-  mixSeasons(weights, T.cloudColor, shared.uCloudColor.value);
-  shared.uFogDensity.value = mixScalar(weights, T.fogDensity);
-  shared.uCloudCover.value = mixScalar(weights, T.cloudCover);
-  shared.uMist.value = mixScalar(weights, T.mist);
-  shared.uWind.value = mixScalar(weights, T.wind);
+  shared.uFogDensity.value = mixScalar(weights, T.fogDensity) + rain * 0.012;
+  shared.uCloudCover.value = Math.min(0.85, mixScalar(weights, T.cloudCover) + rain * 0.2);
+  shared.uMist.value = mixScalar(weights, T.mist) + rain * 0.15;
+  shared.uWind.value = mixScalar(weights, T.wind) + rain * 0.2;
+  shared.uWet.value = wetAt(phase);
 
   if (sun) {
     sun.color.copy(shared.uSunColor.value);
-    // Con el cielo cubierto llega menos sol directo
-    sun.intensity = mixScalar(weights, T.sunIntensity) * (1 - shared.uCloudCover.value * 0.35);
+    sun.intensity = mixScalar(weights, T.sunIntensity) * (1 - rain * 0.55);
     out.sunDir = dir;
   }
   if (hemi) {
     mixSeasons(weights, T.skyLight, hemi.color);
     mixSeasons(weights, T.groundLight, hemi.groundColor);
-    hemi.intensity = mixScalar(weights, T.ambient) * 1.6;
+    hemi.intensity = mixScalar(weights, T.ambient) * 1.5 + rain * 0.3;
   }
   if (renderer) renderer.toneMappingExposure = mixScalar(weights, T.exposure);
 
   out.snow = mixScalar(weights, T.snow);
-  out.rain = mixScalar(weights, T.rain);
-  out.petals = mixScalar(weights, T.petals);
+  out.rain = rain;
+  out.wet = shared.uWet.value;
+  out.petals = mixScalar(weights, T.petals) * (1 - rain * 0.6);
   out.pollen = mixScalar(weights, T.pollen);
   out.leaves = mixScalar(weights, T.leaves);
-  out.shafts = mixScalar(weights, T.shafts);
+  out.shafts = mixScalar(weights, T.shafts) * (1 - rain);
   out.wind = shared.uWind.value;
+  out.weights = weights;
   return out;
 }
 
@@ -147,6 +158,7 @@ export const FOG_GLSL = /* glsl */`
   uniform float uFogStart;
   uniform float uMist;
   uniform float uTime;
+  uniform float uWet;
   vec3 applyAtmosphere(vec3 col, vec3 wp) {
     vec3 toP = wp - cameraPosition;
     float dist = length(toP);
@@ -194,6 +206,7 @@ export function patchStandardMaterial(material, shared, extra = {}) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.directDiffuse *= cloudShadow(vTrWorld, uSunDir);
         reflectedLight.directSpecular *= cloudShadow(vTrWorld, uSunDir);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${extra.fragmentRoughness || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${extra.fragmentEmissive || ''}`)
       // La atmósfera se aplica en lineal, antes del tono: igual con o sin posproceso
       .replace('#include <tonemapping_fragment>', `gl_FragColor.rgb = applyAtmosphere(gl_FragColor.rgb, vTrWorld);\n#include <tonemapping_fragment>`)

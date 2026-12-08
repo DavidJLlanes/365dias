@@ -1,34 +1,35 @@
 /**
  * Terreno de luz · Escena
- * Renderizador propio (no toca la sala), sol con sombras, cielo, nubes, tiempo y una
- * cámara movida por muelles: sigue al scroll con un ligero retraso, se inclina con la
- * velocidad, responde al puntero con paralaje y se acerca a un día con un leve rebote.
- * La calidad se adapta sola para mantener los 60 fps.
+ * El año como un objeto de diseño en penumbra: prismas de resina con su foto en la
+ * tapa, sobre una losa de piedra oscura, con una única luz con carácter por estación.
+ * Cámara de dron: sigue al scroll con muelles, se balancea despacio de lado a lado,
+ * se inclina con la velocidad y, al tocar un día, se acerca mientras la foto sale del
+ * prisma. La calidad se adapta sola para mantener los 60 fps.
  */
 import * as THREE from 'three';
-import { GRID_WIDTH, rowCount, yearPhaseAtZ } from './layout.js?v=33';
-import { PrismField } from './prisms.js?v=33';
-import { createSeasonLayers, seasonWeights } from './seasons.js?v=33';
-import { applyAtmosphere, createSharedUniforms, patchStandardMaterial } from './atmosphere.js?v=33';
-import { createSky } from './sky.js?v=33';
-import { createClouds } from './clouds.js?v=33';
-import { createWeather } from './weather.js?v=33';
-import { TerrainPostFX } from './postfx.js?v=33';
-import { Spring } from './physics.js?v=33';
+import { CELL_Z, GRID_WIDTH, rowCount, rowOfZ, yearPhaseAtZ, zOfRow } from './layout.js?v=34';
+import { PrismField } from './prisms.js?v=34';
+import { createGround, seasonWeights } from './seasons.js?v=34';
+import { applyAtmosphere, createSharedUniforms, patchStandardMaterial } from './atmosphere.js?v=34';
+import { createSky } from './sky.js?v=34';
+import { createWeather } from './weather.js?v=34';
+import { TerrainPostFX } from './postfx.js?v=34';
+import { HeroPhoto } from './hero.js?v=34';
+import { Spring } from './physics.js?v=34';
 
-const FOV = 40;
-const PITCH = THREE.MathUtils.degToRad(47);
-const ZOOM_PITCH = THREE.MathUtils.degToRad(13);
-const CARD_HEIGHT = 1.3;
-const CLOUD_Y = 5.8;
+const FOV = 38;
+const PITCH = THREE.MathUtils.degToRad(50);
+/** Ángulo desde el que se mira la foto al salir del prisma */
+const ZOOM_PITCH = THREE.MathUtils.degToRad(58);
 const now = () => performance.now() / 1000;
 
 /* Niveles de calidad: se baja de uno en uno si no se llega a 60 fps */
 const TIERS = [
-  { pixelRatio: 1, shadows: 0, bloom: false, weather: 0.45 },
-  { pixelRatio: 1.25, shadows: 1024, bloom: false, weather: 0.7 },
-  { pixelRatio: 1.5, shadows: 1024, bloom: true, weather: 1 },
-  { pixelRatio: 2, shadows: 2048, bloom: true, weather: 1 }
+  { pixelRatio: 1, shadows: 0, post: false, dof: false, weather: 0.45 },
+  { pixelRatio: 1.25, shadows: 1024, post: false, dof: false, weather: 0.7 },
+  { pixelRatio: 1.5, shadows: 1024, post: true, dof: false, weather: 1 },
+  { pixelRatio: 1.75, shadows: 2048, post: true, dof: true, weather: 1 },
+  { pixelRatio: 2, shadows: 2048, post: true, dof: true, weather: 1 }
 ];
 
 export class Landscape {
@@ -45,53 +46,52 @@ export class Landscape {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-    this.tier = coarse ? 2 : 3;
+    this.tier = coarse ? 3 : 4;
     this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400);
     this.shared = createSharedUniforms();
-    this.shared.uCloudY.value = CLOUD_Y;
+    this.shared.uCloudY.value = 7;
 
-    // Luces: cielo/suelo y el sol, que proyecta sombras
-    this.hemi = new THREE.HemisphereLight('#9db7c9', '#1f2a1c', 1);
+    this.hemi = new THREE.HemisphereLight('#3a4560', '#07080b', 1);
     this.sun = new THREE.DirectionalLight('#ffffff', 2);
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera;
-    sc.left = -15; sc.right = 15; sc.top = 22; sc.bottom = -22; sc.near = 1; sc.far = 90;
+    sc.left = -14; sc.right = 14; sc.top = 20; sc.bottom = -20; sc.near = 1; sc.far = 90;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
-    this.sun.shadow.radius = 3;
+    this.sun.shadow.radius = 4;
     this.scene.add(this.hemi, this.sun, this.sun.target);
 
-    const patch = patchStandardMaterial;
     this.sky = createSky(this.shared);
-    this.layers = createSeasonLayers(this.rows, this.shared, patch);
-    this.prisms = new PrismField(year, total, this.shared, patch);
-    this.clouds = createClouds(this.shared);
+    this.ground = createGround(this.rows, this.shared, patchStandardMaterial);
+    this.prisms = new PrismField(year, total, this.shared, patchStandardMaterial);
+    this.prisms.atlas.setAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
     this.weather = createWeather(this.shared);
-    this.scene.add(this.sky, this.layers.ground, this.layers.trees, this.prisms.mesh, this.clouds.mesh, this.weather.group);
+    this.hero = new HeroPhoto(this.scene);
+    this.scene.add(this.sky, this.prisms.mirror, this.prisms.mesh, this.ground, this.weather.group);
 
-    this.createCard();
     this.post = new TerrainPostFX(this.renderer, this.scene, this.camera);
 
     // Estado de cámara (todo con muelles)
     this.progress = 0;
     this.scrollVel = 0;
-    this.focus = new Spring(this.zForProgress(0), { stiffness: 64, damping: 15 });
-    this.lean = new Spring(0, { stiffness: 90, damping: 16 });
-    this.zoom = new Spring(0, { stiffness: 34, damping: 10.2 });
-    this.cardScale = new Spring(0, { stiffness: 190, damping: 13 });
-    this.pulse = new Spring(0, { stiffness: 260, damping: 9 });
-    this.hoverAmt = new Spring(0, { stiffness: 220, damping: 20 });
-    this.parX = new Spring(0, { stiffness: 18, damping: 8 });
-    this.parY = new Spring(0, { stiffness: 18, damping: 8 });
-    this.intro = new Spring(0, { stiffness: 10, damping: 6.2 });
+    this.focus = new Spring(this.zForProgress(0), { stiffness: 60, damping: 14.5 });
+    this.lean = new Spring(0, { stiffness: 70, damping: 15 });
+    this.zoom = new Spring(0, { stiffness: 26, damping: 9.6 });
+    this.lift = new Spring(0, { stiffness: 60, damping: 11 });
+    this.glow = new Spring(0, { stiffness: 30, damping: 9 });
+    this.pulse = new Spring(0, { stiffness: 200, damping: 12 });
+    this.hoverAmt = new Spring(0, { stiffness: 220, damping: 22 });
+    this.parX = new Spring(0, { stiffness: 14, damping: 7.5 });
+    this.parY = new Spring(0, { stiffness: 14, damping: 7.5 });
+    this.intro = new Spring(0, { stiffness: 8, damping: 5.4 });
     this.selected = null;
     this.zoomTarget = 0;
     this.hoverDay = null;
-    this.selectedCenter = new THREE.Vector3();
-    this.cardAspect = 0.7;
+    this.selectedTop = new THREE.Vector3();
+    this.facing = new THREE.Vector3(0, Math.sin(ZOOM_PITCH), Math.cos(ZOOM_PITCH));
 
     this.raycaster = new THREE.Raycaster();
     this.ndc = new THREE.Vector2();
@@ -99,6 +99,7 @@ export class Landscape {
     this.v2 = new THREE.Vector3();
     this.v3 = new THREE.Vector3();
     this.center = new THREE.Vector3();
+    this.cornersTmp = [];
     this.atmo = {};
 
     this.running = false;
@@ -107,32 +108,12 @@ export class Landscape {
     this.frameAvg = 16.7;
     this.frames = 0;
     this.onFocusRow = null;
+    this.onAtmosphere = null;
     this.lastFocusRow = -1;
     this.loop = this.loop.bind(this);
 
     this.applyTier();
     this.resize();
-  }
-
-  /* ---------------------------------------------------------------- Tarjeta */
-
-  createCard() {
-    this.card = new THREE.Group();
-    this.cardPaper = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ color: '#f3efe7', transparent: true, opacity: 0, toneMapped: false })
-    );
-    this.cardPhoto = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, toneMapped: false })
-    );
-    this.cardPhoto.position.z = 0.002;
-    this.cardPaper.castShadow = true;
-    this.card.add(this.cardPaper, this.cardPhoto);
-    this.card.visible = false;
-    this.card.renderOrder = 20;
-    this.scene.add(this.card);
-    this.textureLoader = new THREE.TextureLoader();
   }
 
   /* ---------------------------------------------------------------- Calidad */
@@ -147,9 +128,9 @@ export class Landscape {
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
-    this.post.enabled = t.bloom;
+    this.post.enabled = t.post;
+    this.post.setDepthOfField(t.dof);
     this.weather.setQuality(t.weather);
-    // Los materiales tienen que recompilar si cambian las sombras
     this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   }
 
@@ -181,29 +162,27 @@ export class Landscape {
     const tanV = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     this.weather.setPixelScale((h * this.pixelRatio) / (2 * tanV));
 
-    // En el móvil la rejilla ocupa ~86 % del ancho; en pantallas anchas se estrecha
     const aspect = this.camera.aspect;
     const tanH = tanV * aspect;
-    const share = aspect <= 1 ? 0.86 : Math.max(0.4, 0.82 - (aspect - 1) * 0.6);
-    // Siempre por encima de las nubes, para mirar a través de ellas
-    this.distance = Math.max(GRID_WIDTH / share / 2 / tanH, 12.5);
+    // En el móvil la rejilla ocupa casi todo el ancho; en pantallas anchas se estrecha
+    const share = aspect <= 1 ? 0.9 : Math.max(0.42, 0.84 - (aspect - 1) * 0.6);
+    this.distance = Math.max(GRID_WIDTH / share / 2 / tanH, 9.5);
   }
 
   /* ---------------------------------------------------------------- Scroll */
 
   zForProgress(p) {
-    const start = -3;
-    const end = -(this.rows - 3);
+    const start = zOfRow(2.5);
+    const end = zOfRow(this.rows - 3);
     return start + (end - start) * p;
   }
 
   progressForRow(row) {
     const start = this.zForProgress(0);
     const end = this.zForProgress(1);
-    return (-row - start) / (end - start);
+    return (zOfRow(row) - start) / (end - start);
   }
 
-  /** p puede salirse de 0..1 durante el rebote elástico: la cámara lo sigue. */
   setScroll(p, velocityRowsPerSec = 0) {
     this.progress = p;
     this.scrollVel = velocityRowsPerSec;
@@ -219,21 +198,24 @@ export class Landscape {
     this.parY.target = ny;
   }
 
-  /* ---------------------------------------------------------------- Luz de los días */
+  /* ---------------------------------------------------------------- Días */
 
   setLight(day, value, delay = 0) {
     this.prisms.setLight(day, value, now() + delay);
+  }
+
+  setThumb(day, image) {
+    this.prisms.setThumb(day, image);
   }
 
   markEmpty(day, isFuture) {
     this.prisms.markEmpty(day, isFuture);
   }
 
-  /** Entrada: la cámara baja girando mientras los prismas crecen en ola desde el centro. */
   playIntro() {
     this.intro.set(1);
     this.intro.target = 0;
-    const row = Math.round(-this.zForProgress(this.progress));
+    const row = Math.round(rowOfZ(this.zForProgress(this.progress)));
     this.prisms.replayRise(now(), 0.35, row);
   }
 
@@ -257,11 +239,10 @@ export class Landscape {
     this.hoverAmt.target = day ? 1 : 0;
   }
 
-  hitsCard(clientX, clientY) {
-    if (!this.card.visible) return false;
-    const r = this.cardScreenRect();
+  hitsPhoto(clientX, clientY) {
+    const r = this.photoScreenRect();
     if (!r) return false;
-    const pad = 14;
+    const pad = 16;
     return clientX >= r.left - pad && clientX <= r.left + r.width + pad && clientY >= r.top - pad && clientY <= r.top + r.height + pad;
   }
 
@@ -269,54 +250,46 @@ export class Landscape {
     return this.zoomTarget === 1;
   }
 
-  focusDay(day, imageUrl) {
+  focusDay(day) {
     this.selected = day;
     this.zoomTarget = 1;
     this.zoom.target = 1;
-    this.pulse.velocity = 2.4; // latido elástico del prisma
-    const top = this.prisms.topOf(day);
-    this.selectedCenter.set(top.x, top.y + 0.32 + CARD_HEIGHT / 2, top.z);
-    this.card.visible = false;
-    this.cardScale.set(0);
-    this.cardPhoto.material.opacity = 0;
-    this.cardPaper.material.opacity = 0;
-
-    const token = (this.cardToken = Symbol('card'));
-    if (!imageUrl) return;
-    this.textureLoader.load(imageUrl, (tex) => {
-      if (this.cardToken !== token) {
-        tex.dispose();
-        return;
-      }
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-      this.cardPhoto.material.map?.dispose();
-      this.cardPhoto.material.map = tex;
-      this.cardPhoto.material.needsUpdate = true;
-      this.cardAspect = tex.image.width / tex.image.height || 0.7;
-      this.card.visible = true;
-    });
+    this.lift.target = 1;
+    this.lift.set(0);
+    this.lift.target = 1;
+    this.lift.velocity = 0;
+    // La luz de dentro empuja la foto: destello y latido del prisma
+    this.glow.set(0);
+    this.glow.velocity = 6;
+    this.glow.target = 0.35;
+    this.pulse.velocity = 1.6;
+    this.selectedTop.copy(this.prisms.topOf(day));
+    this.hero.show(day, this.selectedTop);
   }
 
   unfocus() {
     this.zoomTarget = 0;
     this.zoom.target = 0;
+    this.lift.target = 0;
+    this.glow.target = 0;
+    this.hero.hide();
   }
 
-  /** Rectángulo de la foto en pantalla (px CSS), para que la pantalla completa salga de ahí. */
-  cardScreenRect() {
-    if (!this.card.visible) return null;
-    this.card.updateMatrixWorld(true);
-    const r = this.canvas.getBoundingClientRect();
-    let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
-    for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
-      this.v1.set(x, y, 0).applyMatrix4(this.cardPhoto.matrixWorld).project(this.camera);
-      const sx = r.left + ((this.v1.x + 1) / 2) * r.width;
-      const sy = r.top + ((1 - this.v1.y) / 2) * r.height;
-      minX = Math.min(minX, sx); maxX = Math.max(maxX, sx);
-      minY = Math.min(minY, sy); maxY = Math.max(maxY, sy);
-    }
-    return { left: minX, top: minY, width: maxX - minX, height: maxY - minY };
+  /** Esquinas de la foto en pantalla (px CSS), o null si no hay foto fuera. */
+  photoQuad() {
+    // El lienzo ocupa toda la pantalla desde (0, 0)
+    return this.hero.screenQuad(this.camera, { left: 0, top: 0, width: this.width, height: this.height });
+  }
+
+  /** Rectángulo de la foto en pantalla, para que la pantalla completa salga de ahí. */
+  photoScreenRect() {
+    const q = this.photoQuad();
+    if (!q || this.hero.alpha < 0.5) return null;
+    const xs = [q[0], q[2], q[4], q[6]];
+    const ys = [q[1], q[3], q[5], q[7]];
+    const left = Math.min(...xs);
+    const top = Math.min(...ys);
+    return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
   }
 
   /* ---------------------------------------------------------------- Bucle */
@@ -341,7 +314,6 @@ export class Landscape {
     }
   }
 
-  /** Un fotograma inmediato (para que la pantalla completa vuelva sobre la imagen correcta). */
   renderOnce() {
     this.post.render(this.scene, this.camera);
   }
@@ -360,107 +332,92 @@ export class Landscape {
   }
 
   step(t, dt) {
-    // Muelles
     this.focus.target = this.zForProgress(this.progress);
     this.focus.step(dt);
-    this.lean.target = THREE.MathUtils.clamp(this.scrollVel * 0.018, -0.16, 0.16);
+    this.lean.target = THREE.MathUtils.clamp(this.scrollVel * 0.014, -0.14, 0.14);
     this.lean.step(dt);
-    this.zoom.step(dt);
-    this.pulse.step(dt);
-    this.hoverAmt.step(dt);
-    this.parX.step(dt);
-    this.parY.step(dt);
-    this.intro.step(dt);
-    this.cardScale.target = this.zoom.value > 0.45 && this.zoomTarget === 1 ? 1 : 0;
-    this.cardScale.step(dt);
+    for (const s of [this.zoom, this.lift, this.glow, this.pulse, this.hoverAmt, this.parX, this.parY, this.intro]) s.step(dt);
 
-    const z = THREE.MathUtils.clamp(this.zoom.value, -0.05, 1.08);
+    const z = THREE.MathUtils.clamp(this.zoom.value, -0.04, 1.06);
     if (this.zoomTarget === 0 && this.zoom.value < 0.002 && Math.abs(this.zoom.velocity) < 0.01) {
-      this.card.visible = false;
       this.selected = null;
     }
 
-    // Pose a vista de pájaro: se inclina un poco con la velocidad del scroll
+    // Vuelo de dron: balanceo lateral lento, un poco de altura y alabeo
+    const calm = 1 - Math.min(1, Math.max(0, z));
+    const swayX = (Math.sin(t * 0.21) * 0.42 + Math.sin(t * 0.083 + 1.3) * 0.22) * calm;
+    const swayY = Math.sin(t * 0.29 + 0.6) * 0.14 * calm;
+    const roll = (Math.sin(t * 0.21 + 0.9) * 0.014 + this.lean.value * 0.1) * calm;
+
     const intro = this.intro.value;
-    const d = this.distance * (1 + 0.85 * intro);
-    const pitch = PITCH + this.lean.value * 0.6 + intro * 0.25;
-    const yaw = intro * 0.42 + this.parX.value * 0.035;
+    const d = this.distance * (1 + 0.8 * intro);
+    const pitch = PITCH + this.lean.value * 0.5 + intro * 0.22;
+    const yaw = intro * 0.38 + this.parX.value * 0.03 + swayX * 0.012;
     const fz = this.focus.value;
     const over = this.v1.set(
-      Math.sin(yaw) * d * Math.cos(pitch) + this.parX.value * 0.6,
-      d * Math.sin(pitch) + this.parY.value * 0.4,
+      Math.sin(yaw) * d * Math.cos(pitch) + this.parX.value * 0.5 + swayX,
+      d * Math.sin(pitch) + this.parY.value * 0.35 + swayY,
       fz + Math.cos(yaw) * d * Math.cos(pitch)
     );
-    const look = this.v2.set(this.parX.value * 0.25, 0, fz - this.lean.value * 2.0);
+    const look = this.v2.set(this.parX.value * 0.2 + swayX * 0.4, 0, fz - this.lean.value * 1.6);
 
-    // Pose de acercamiento a la foto (con paralaje propio)
+    // Acercamiento: la cámara encuadra la foto que sale del prisma
     if (this.selected && z > 0.0001) {
-      const c = this.selectedCenter;
-      const cardW = CARD_HEIGHT * this.cardAspect;
+      const photoCenter = this.v3.copy(this.selectedTop);
+      photoCenter.y += 0.42;
       const tanV = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
       const tanH = tanV * this.camera.aspect;
-      const dz = Math.max(CARD_HEIGHT / 0.5 / 2 / tanV, cardW / 0.74 / 2 / tanH);
-      const orbit = this.parX.value * 0.22;
-      const zoomPos = this.v3.set(
-        c.x + Math.sin(orbit) * dz * Math.cos(ZOOM_PITCH),
-        c.y + dz * Math.sin(ZOOM_PITCH) + this.parY.value * 0.15,
-        c.z + Math.cos(orbit) * dz * Math.cos(ZOOM_PITCH)
+      // La foto ocupa ~64 % del alto o ~80 % del ancho
+      const dz = Math.max(1.0 / 0.64 / 2 / tanV, 0.7 / 0.8 / 2 / tanH) * 1.06;
+      const ox = this.parX.value * 0.08;
+      const zoomPos = new THREE.Vector3(
+        photoCenter.x + ox,
+        photoCenter.y + this.facing.y * dz + this.parY.value * 0.05,
+        photoCenter.z + this.facing.z * dz
       );
       over.lerp(zoomPos, z);
-      look.lerp(c, Math.min(1, z));
+      look.lerp(photoCenter, Math.min(1, z));
     }
     this.camera.position.copy(over);
     this.camera.lookAt(look);
-    this.shared.uFogStart.value = over.distanceTo(look) * 0.75;
-    // Ligero alabeo al desplazarse deprisa
-    this.camera.rotateZ(this.lean.value * 0.12 * (1 - Math.min(1, z)));
+    this.camera.rotateZ(roll);
+    this.shared.uFogStart.value = over.distanceTo(look) * 0.7;
 
-    // Tarjeta flotante: aparece con rebote y flota
-    if (this.card.visible) {
-      const s = Math.max(0, this.cardScale.value);
-      const a = Math.min(1, s * 1.4);
-      this.cardPhoto.material.opacity = a;
-      this.cardPaper.material.opacity = a;
-      const h = CARD_HEIGHT;
-      const w = h * this.cardAspect;
-      const border = 0.06;
-      this.cardPhoto.scale.set(w, h, 1);
-      this.cardPaper.scale.set(w + border * 2, h + border * 2, 1);
-      this.card.scale.setScalar(0.6 + 0.4 * s);
-      this.card.position.copy(this.selectedCenter);
-      this.card.position.y += Math.sin(t * 1.1) * 0.035 - (1 - s) * 0.3;
-      this.card.quaternion.copy(this.camera.quaternion);
-      this.card.rotateY(this.parX.value * -0.08 + Math.sin(t * 0.7) * 0.015);
-      this.card.rotateX(this.parY.value * 0.05);
-    }
+    // La foto que sale del prisma
+    this.hero.update(this.lift.value, this.glow.value, this.facing, t);
+    this.camera.updateMatrixWorld();
+    this.onHero?.(this.hero.alpha > 0.001 ? this.photoQuad() : null, this.hero.alpha);
 
-    // Prismas
+    const phase = yearPhaseAtZ(fz, this.rows);
+    applyAtmosphere(phase, seasonWeights(phase), { shared: this.shared, sun: this.sun, hemi: this.hemi, renderer: this.renderer }, this.atmo);
+    this.shared.uWindOffset.value.x += dt * (0.01 + this.atmo.wind * 0.03);
+    this.shared.uWindOffset.value.y += dt * 0.004;
+
     this.prisms.update({
       focus: THREE.MathUtils.clamp(z, 0, 1),
       selected: this.selected,
       hover: this.hoverDay,
       hoverAmt: this.hoverAmt.value,
-      pulse: this.pulse.value * 0.12
+      pulse: this.pulse.value * 0.08,
+      glow: Math.max(0, this.glow.value),
+      wet: this.atmo.wet
     });
 
-    // Clima de la estación que se está mirando
-    const phase = yearPhaseAtZ(fz, this.rows);
-    applyAtmosphere(seasonWeights(phase), { shared: this.shared, sun: this.sun, hemi: this.hemi, renderer: this.renderer }, this.atmo);
-    this.shared.uWindOffset.value.x += dt * (0.01 + this.atmo.wind * 0.03);
-    this.shared.uWindOffset.value.y += dt * 0.004;
-
     // Sol y sombras centrados en lo que se ve
-    this.center.set(0, 0, fz - 3);
-    if (this.selected && z > 0.3) this.center.lerp(this.v3.set(this.selectedCenter.x, 0, this.selectedCenter.z), Math.min(1, z));
+    this.center.set(0, 0, fz - 3 * CELL_Z);
+    if (this.selected && z > 0.3) this.center.lerp(this.v3.set(this.selectedTop.x, 0, this.selectedTop.z), Math.min(1, z));
     this.sun.target.position.copy(this.center);
     this.sun.position.copy(this.center).addScaledVector(this.shared.uSunDir.value, 40);
 
     this.sky.position.copy(this.camera.position);
-    this.clouds.follow(this.camera.position.x, this.camera.position.z, CLOUD_Y);
-    this.weather.update(this.v3.set(look.x, 0, look.z), this.atmo, 0);
+    this.weather.update(this.v3.set(look.x, 0, look.z), this.atmo, z > 0.5 ? 0.5 : 0);
 
-    // Fila central, para el rótulo del mes
-    const row = Math.round(-fz);
+    // Profundidad de campo: franja nítida en el centro; al acercarse, la foto entera queda nítida
+    this.post.setFocus(0.5, 0.2 + 0.18 * Math.min(1, Math.max(0, z)), 1);
+
+    this.onAtmosphere?.(this.atmo);
+
+    const row = Math.round(rowOfZ(fz));
     if (row !== this.lastFocusRow) {
       this.lastFocusRow = row;
       this.onFocusRow?.(row);
@@ -470,10 +427,10 @@ export class Landscape {
   dispose() {
     this.stop();
     this.prisms.dispose();
-    this.layers.dispose();
+    this.ground.geometry.dispose();
+    this.ground.material.dispose();
     this.weather.dispose();
     this.post.dispose();
-    this.cardPhoto.material.map?.dispose();
     this.renderer.dispose();
   }
 }
