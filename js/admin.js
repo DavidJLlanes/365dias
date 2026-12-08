@@ -1,4 +1,5 @@
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=32';
+import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=1';
 
 const OUT_W = GALLERY_CONFIG.photoExportWidth || 1000;
 const OUT_H = GALLERY_CONFIG.photoExportHeight || 1430;
@@ -187,7 +188,7 @@ class AdminApp {
 
     this.cropFrameBezelEl.addEventListener('drop', (e) => {
       const file = e.dataTransfer?.files?.[0];
-      if (file && file.type.startsWith('image/')) {
+      if (isImageFile(file)) {
         this.loadImageFile(file);
       }
     });
@@ -197,8 +198,9 @@ class AdminApp {
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of items) {
-        if (item.type.startsWith('image/')) {
+        if (item.kind === 'file') {
           const file = item.getAsFile();
+          if (!isImageFile(file)) continue;
           if (file) {
             this.loadImageFile(file);
             break;
@@ -480,7 +482,7 @@ class AdminApp {
         canvas.height = THUMB_H;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(image, 0, 0, THUMB_W, THUMB_H);
-        canvas.toBlob((b) => resolve(b), 'image/webp', 0.8);
+        canvasToWebp(canvas, 0.8).then(resolve, () => resolve(null));
         return;
       }
       // Imagen para compartir: la foto centrada sobre negro, con fecha y marca discretas
@@ -651,13 +653,10 @@ class AdminApp {
 
   async loadImageFile(file) {
     try {
-      let loaded;
-      if (typeof createImageBitmap === 'function') {
-        loaded = await createImageBitmap(file, { imageOrientation: 'from-image' });
-      } else {
-        loaded = await this.decodeImageViaTag(URL.createObjectURL(file));
-      }
-      this.setLoadedSource(loaded, loaded.width, loaded.height);
+      const loaded = await decodeImageFile(file);
+      const w = loaded.naturalWidth || loaded.width;
+      const h = loaded.naturalHeight || loaded.height;
+      this.setLoadedSource(loaded, w, h);
     } catch {
       this.showToast('No se pudo leer ese archivo de imagen.', 'error');
     }
@@ -796,6 +795,29 @@ class AdminApp {
     this.schedulePreviewUpdate();
   }
 
+  /** Reduce la foto a mitades hasta acercarse al tamaño final: nitidez sin dientes de sierra en cualquier navegador. */
+  getScaledSource(drawW) {
+    if (!this.sourcePyramid || this.sourcePyramid.src !== this.sourceImage) {
+      this.sourcePyramid = { src: this.sourceImage, levels: [{ img: this.sourceImage, w: this.sourceWidth, h: this.sourceHeight }] };
+    }
+    const levels = this.sourcePyramid.levels;
+    let level = levels[0];
+    for (let i = 1; ; i++) {
+      if (level.w / 2 < drawW) return level.img;
+      if (!levels[i]) {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(level.w / 2));
+        c.height = Math.max(1, Math.round(level.h / 2));
+        const cx = c.getContext('2d');
+        cx.imageSmoothingEnabled = true;
+        cx.imageSmoothingQuality = 'high';
+        cx.drawImage(level.img, 0, 0, c.width, c.height);
+        levels[i] = { img: c, w: c.width, h: c.height };
+      }
+      level = levels[i];
+    }
+  }
+
   drawCroppedToContext(ctx, targetW, targetH) {
     const scaleFactor = targetW / OUT_W;
     const imgScale = this.getCurrentScale();
@@ -809,7 +831,7 @@ class AdminApp {
 
     const drawW = this.sourceWidth * imgScale * scaleFactor;
     const drawH = this.sourceHeight * imgScale * scaleFactor;
-    ctx.drawImage(this.sourceImage, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.drawImage(this.getScaledSource(drawW), -drawW / 2, -drawH / 2, drawW, drawH);
     ctx.restore();
   }
 
@@ -871,19 +893,14 @@ class AdminApp {
     this.exportMetaEl.textContent = `Salida: ${OUT_W} × ${OUT_H} px · WebP 80% · ${kb} KB`;
   }
 
-  generateWebpBlob() {
-    return new Promise((resolve) => {
-      if (!this.sourceImage) {
-        resolve(null);
-        return;
-      }
-      const offscreen = document.createElement('canvas');
-      offscreen.width = OUT_W;
-      offscreen.height = OUT_H;
-      const ctx = offscreen.getContext('2d');
-      this.drawCroppedToContext(ctx, OUT_W, OUT_H);
-      offscreen.toBlob((blob) => resolve(blob), 'image/webp', WEBP_QUALITY);
-    });
+  async generateWebpBlob() {
+    if (!this.sourceImage) return null;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = OUT_W;
+    offscreen.height = OUT_H;
+    const ctx = offscreen.getContext('2d');
+    this.drawCroppedToContext(ctx, OUT_W, OUT_H);
+    return canvasToWebp(offscreen, WEBP_QUALITY);
   }
 
   async uploadCroppedPhoto() {
@@ -1204,7 +1221,7 @@ class AdminApp {
 
   async uploadProyectoPhoto(file) {
     try {
-      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const bitmap = await decodeImageFile(file);
       // Lado mayor a 1200 px como mucho, en WebP
       const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement('canvas');
@@ -1214,7 +1231,7 @@ class AdminApp {
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close?.();
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.88));
+      const blob = await canvasToWebp(canvas, 0.88);
       if (!blob) throw new Error('No se pudo preparar el retrato.');
       const res = await fetch('/api/admin/proyecto/foto', {
         method: 'PUT',
