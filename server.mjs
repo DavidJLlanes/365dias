@@ -186,7 +186,8 @@ async function loadSchedule() {
 async function setPublishAt(year, day, publishAt) {
   const data = await loadSchedule();
   const key = String(year);
-  if (publishAt && publishAt > Date.now()) {
+  // Quien llama ya ha validado que la hora es futura: aquí solo se guarda o se quita
+  if (publishAt) {
     data[key] = data[key] || {};
     data[key][day] = publishAt;
   } else if (data[key]) {
@@ -623,7 +624,39 @@ function parsePublishAt(value) {
   return Number.isFinite(t) && t > 0 ? t : null;
 }
 
-async function handleApiPhotoUpload(req, res, year, day, publishAt) {
+const EXPIRED_SCHEDULE_ERROR = 'La hora programada ya ha pasado. Elige una futura o usa «Publicar ahora». No se ha cambiado nada.';
+
+/**
+ * Modo de publicación pedido por el panel. Sin valor → publicar ahora.
+ * Con valor → programar: tiene que ser una fecha válida y futura, o se rechaza
+ * (nunca se convierte en publicación inmediata).
+ */
+function readPublishMode(raw) {
+  if (raw === undefined || raw === null || raw === '') return { publishAt: null };
+  const t = parsePublishAt(raw);
+  if (!t) return { error: 'Fecha de publicación no válida.', status: 400 };
+  if (t <= Date.now()) return { error: EXPIRED_SCHEDULE_ERROR, status: 409 };
+  return { publishAt: t };
+}
+
+/** Escribe un archivo en un temporal del mismo directorio, con fsync, y devuelve su ruta. */
+async function writeTempFile(finalPath, data) {
+  const tmp = path.join(path.dirname(finalPath), `.${path.basename(finalPath)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  const fh = await fsp.open(tmp, 'wx');
+  try {
+    await fh.writeFile(data);
+    await fh.sync();
+  } catch (err) {
+    await fh.close().catch(() => {});
+    await removeIfExists(tmp).catch(() => {});
+    throw err;
+  } finally {
+    await fh.close().catch(() => {});
+  }
+  return tmp;
+}
+
+async function handleApiPhotoUpload(req, res, year, day, rawPublishAt) {
   const body = await readRequestBody(req, MAX_UPLOAD_BYTES);
   if (!isValidWebpBuffer(body)) {
     sendJson(res, 400, { error: 'Formato inválido: la imagen debe enviarse en WebP.' });
@@ -632,11 +665,36 @@ async function handleApiPhotoUpload(req, res, year, day, publishAt) {
 
   const dir = yearDirAbs(year);
   await fsp.mkdir(dir, { recursive: true });
-  await removeDayImageFiles(year, day);
-
   const filename = `${pad4(day)}.webp`;
-  await setPublishAt(year, day, publishAt);
-  await fsp.writeFile(path.join(dir, filename), body);
+  const finalPath = path.join(dir, filename);
+
+  // 1) La foto nueva se escribe entera en un temporal; si falla, la anterior sigue intacta
+  const tmp = await writeTempFile(finalPath, body);
+
+  // 2) La hora se comprueba ahora, con la foto ya recibida: una programación vencida se rechaza
+  const mode = readPublishMode(rawPublishAt);
+  if (mode.error) {
+    await removeIfExists(tmp).catch(() => {});
+    sendJson(res, mode.status, { error: mode.error });
+    return;
+  }
+
+  // 3) Programación y sustitución: si el cambio de nombre falla, se deja todo como estaba
+  const previousPublishAt = await getPublishAt(year, day);
+  try {
+    await setPublishAt(year, day, mode.publishAt);
+    await fsp.rename(tmp, finalPath);
+  } catch (err) {
+    await removeIfExists(tmp).catch(() => {});
+    await setPublishAt(year, day, previousPublishAt).catch(() => {});
+    throw err;
+  }
+
+  // 4) Solo con la nueva en su sitio se quitan otras extensiones y las variantes de la anterior
+  for (const ext of SUPPORTED_EXTS) {
+    if (ext !== '.webp') await removeIfExists(path.join(dir, `${pad4(day)}${ext}`)).catch(() => {});
+  }
+  await removeDayVariants(year, day).catch(() => {});
 
   const { full: manifest, sizesByDay, pending } = await scanAndSyncManifest(year);
   const updatedAt = manifest.timestampsByDay[day] || Date.now();
@@ -699,14 +757,20 @@ async function handleApiSchedule(req, res, year, day) {
     sendJson(res, 400, { error: 'Ese día no tiene foto.' });
     return;
   }
-  let publishAt = null;
+  let raw = null;
   try {
-    publishAt = parsePublishAt(JSON.parse((await readRequestBody(req, 1024)).toString('utf8') || '{}').publishAt);
+    raw = JSON.parse((await readRequestBody(req, 1024)).toString('utf8') || '{}').publishAt;
   } catch {
     sendJson(res, 400, { error: 'Fecha no válida.' });
     return;
   }
-  await setPublishAt(year, day, publishAt);
+  // null → publicar ahora; un número → programar, solo si sigue siendo futuro
+  const mode = readPublishMode(raw);
+  if (mode.error) {
+    sendJson(res, mode.status, { error: mode.error });
+    return;
+  }
+  await setPublishAt(year, day, mode.publishAt);
   const { pending } = await scanAndSyncManifest(year);
   sendJson(res, 200, { ok: true, year, day, publishAt: pending.get(day) || null });
 }
@@ -928,12 +992,17 @@ async function buildPageMeta(year, day, page = null) {
   let imageW = 1200;
   let imageH = 630;
   let urlPath = year === (await defaultPublicYear()) && !day ? '/' : `/${year}`;
+  // Un día sin foto publicada sigue siendo navegable, pero no se ofrece a buscadores como fotografía
+  const hasPhoto = Boolean(day && manifest.filesByDay[day]);
+  const emptyDay = Boolean(day && !hasPhoto);
 
   if (day) {
     const info = formatDayInfo(year, day);
     urlPath = `/${year}/${day}`;
     title = `${info.dayLabel} · ${info.dateLabel} ${year} — ${SITE_NAME}`;
-    description = manifest.captionsByDay[day] || `La foto del ${info.dayLabel.toLowerCase()} de ${year}: ${info.dayOfMonth} de ${MONTHS_LONG[info.monthIndex].toLowerCase()}.`;
+    description = emptyDay
+      ? `${info.dayOfMonth} de ${MONTHS_LONG[info.monthIndex].toLowerCase()} de ${year}: la foto de este día aún no se ha publicado.`
+      : manifest.captionsByDay[day] || `La foto del ${info.dayLabel.toLowerCase()} de ${year}: ${info.dayOfMonth} de ${MONTHS_LONG[info.monthIndex].toLowerCase()}.`;
     const imgRel = manifest.ogByDay[day] || manifest.filesByDay[day];
     if (imgRel) {
       image = absoluteUrl(imgRel);
@@ -960,7 +1029,10 @@ async function buildPageMeta(year, day, page = null) {
   const website = { '@type': 'WebSite', '@id': `${SITE_URL}/#web`, url: `${SITE_URL}/`, name: SITE_NAME,
     description: DEFAULT_DESCRIPTION, inLanguage: 'es-ES', author: { '@id': author['@id'] }, image: absoluteUrl('og.jpg') };
   let mainEntity;
-  if (day) {
+  if (emptyDay) {
+    mainEntity = { '@type': 'WebPage', '@id': `${url}#pagina`, url, name: title, description,
+      inLanguage: 'es-ES', isPartOf: { '@id': website['@id'] } };
+  } else if (day) {
     mainEntity = { '@type': 'Photograph', '@id': `${url}#foto`, url, name: title, description,
       image: { '@type': 'ImageObject', contentUrl: image, width: imageW, height: imageH, caption: imageAlt },
       dateCreated: formatDayInfo(year, day).isoDate, inLanguage: 'es-ES',
@@ -986,6 +1058,7 @@ async function buildPageMeta(year, day, page = null) {
   const tags = [
     `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(description)}" />`,
+    `<meta name="robots" content="${emptyDay ? 'noindex, follow' : 'index, follow, max-image-preview:large'}" />`,
     `<link rel="canonical" href="${escapeHtml(url)}" />`,
     `<link rel="alternate" hreflang="es" href="${escapeHtml(url)}" />`,
     `<link rel="alternate" hreflang="x-default" href="${escapeHtml(url)}" />`,
@@ -994,7 +1067,7 @@ async function buildPageMeta(year, day, page = null) {
     `<meta property="og:site_name" content="${SITE_NAME}" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(description)}" />`,
-    `<meta property="og:type" content="${day ? 'article' : 'website'}" />`,
+    `<meta property="og:type" content="${hasPhoto ? 'article' : 'website'}" />`,
     `<meta property="og:url" content="${escapeHtml(url)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
     `<meta property="og:image:secure_url" content="${escapeHtml(image)}" />`,
@@ -1344,7 +1417,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         if (!sub && (method === 'POST' || method === 'PUT')) {
-          await serialized(() => handleApiPhotoUpload(req, res, year, day, parsePublishAt(reqUrl.searchParams.get('publishAt'))));
+          await serialized(() => handleApiPhotoUpload(req, res, year, day, reqUrl.searchParams.get('publishAt')));
           return;
         }
         if (sub === 'schedule' && (method === 'POST' || method === 'PUT')) {

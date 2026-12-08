@@ -921,12 +921,17 @@ class AdminApp {
 
     const targetDay = this.selectedDay;
     const wasEmpty = !this.getSelectedPhotoInfo()?.hasPhoto;
+    // El modo se fija al pulsar: si era «programar», nunca acaba como publicación inmediata
+    const publishAt = this.getPublishAt();
 
     try {
       const blob = await this.generateWebpBlob();
       if (!blob) throw new Error('No se pudo generar la imagen WebP.');
+      // Preparar la foto lleva tiempo: si la hora ha vencido mientras tanto, no se envía
+      if (publishAt && publishAt <= Date.now()) {
+        throw new Error('La hora programada ha pasado mientras se preparaba la foto. Elige una futura o usa «Publicar ahora».');
+      }
 
-      const publishAt = this.getPublishAt();
       const uploadUrl = this.apiUrl(`/api/admin/photos/${targetDay}`) + (publishAt ? `&publishAt=${publishAt}` : '');
       const res = await fetch(uploadUrl, {
         method: 'POST',
@@ -1128,7 +1133,6 @@ class AdminApp {
     return `${d.getDate()} ${months[d.getMonth()]} ${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
-  /** Programada y con fecha futura → ms; si no, null (se publica al guardar). */
   /** Con «Programada» elegida, la fecha tiene que existir y ser futura: nunca se publica por descuido. */
   getScheduleError() {
     if (this.publishModeEl.value !== 'schedule') return null;
@@ -1139,10 +1143,11 @@ class AdminApp {
     return null;
   }
 
+  /** «Programada» → ms de la fecha elegida (el servidor rechaza si ya pasó); «Al guardar» → null. */
   getPublishAt() {
     if (this.publishModeEl.value !== 'schedule' || !this.publishAtEl.value) return null;
     const t = new Date(this.publishAtEl.value).getTime();
-    return Number.isFinite(t) && t > Date.now() ? t : null;
+    return Number.isFinite(t) ? t : null;
   }
 
   resetPublishControls(info) {
