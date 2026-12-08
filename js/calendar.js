@@ -143,7 +143,7 @@ export class CalendarView {
   }
 
   setView(next, { month } = {}) {
-    if (!['sala', 'mes', 'ano', 'terreno'].includes(next)) return;
+    if (!['sala', 'mes', 'ano', 'terreno', 'maqueta'].includes(next)) return;
     const prev = this.view;
     if (next === 'mes') {
       this.month = Number.isInteger(month) ? month : (prev === 'sala' ? monthOfDay(this.year, this.getActiveDay()) : this.month);
@@ -164,6 +164,13 @@ export class CalendarView {
     if (next === 'terreno') {
       if (wasCalendar) this.close({ silent: true });
       this.onEnterTerrain?.();
+      return;
+    }
+    // La Maqueta es otra vista aparte (js/maqueta/), igual que el Terreno
+    if (prev === 'maqueta') this.onLeaveMaqueta?.(next);
+    if (next === 'maqueta') {
+      if (wasCalendar) this.close({ silent: true });
+      this.onEnterMaqueta?.();
       return;
     }
 
