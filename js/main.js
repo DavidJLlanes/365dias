@@ -1,6 +1,6 @@
 import { AudioEngine } from './audio.js?v=38';
-import { Gallery3D } from './gallery3d.js?v=38';
-import { PaintingTextureManager } from './textures.js?v=38';
+import { Gallery3D } from './gallery3d.js?v=39';
+import { PaintingTextureManager } from './textures.js?v=39';
 import { GalleryUI } from './ui.js?v=38';
 import { CalendarView } from './calendar.js?v=38';
 import { PhotoViewer } from './viewer.js?v=38';

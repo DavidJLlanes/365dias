@@ -31,13 +31,21 @@ function getGrainCanvas() {
 /**
  * Crea una textura de tarjeta numerada elegante de marcador de posición.
  */
-export function createPlaceholderPaintingTexture(dayIndex) {
+export function createPlaceholderPaintingTexture(dayIndex, scale = 1) {
   const width = 320;
   const height = 458;
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext('2d');
+  // Safari en iPhone limita la memoria total de los canvas: si se agota, color liso
+  if (!ctx) {
+    const flat = new THREE.DataTexture(new Uint8Array([235, 231, 222, 255]), 1, 1);
+    flat.colorSpace = THREE.SRGBColorSpace;
+    flat.needsUpdate = true;
+    return flat;
+  }
+  ctx.scale(canvas.width / width, canvas.height / height);
 
   const info = formatDayInfo(dayIndex);
   const padded = String(dayIndex).padStart(3, '0');
@@ -126,6 +134,13 @@ export function createPlaceholderPaintingTexture(dayIndex) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   texture.needsUpdate = true;
+  // Una vez en la GPU, el canvas ya no hace falta: se libera para no agotar la memoria
+  // de canvas del móvil al cargar los 365 cuadros (vista cenital)
+  texture.onUpdate = () => {
+    texture.onUpdate = null;
+    canvas.width = 1;
+    canvas.height = 1;
+  };
   return texture;
 }
 
@@ -308,9 +323,11 @@ export class PaintingTextureManager {
   getFullImageSrc(dayIndex) {
     const url = this.getImageUrlForDay(dayIndex);
     if (url) return url;
-    const img = this.cache.get(`${dayIndex}:full`)?.image;
-    if (img && typeof img.toDataURL === 'function') return img.toDataURL('image/png');
-    return createPlaceholderPaintingTexture(dayIndex).image.toDataURL('image/png');
+    // Tarjeta nueva: las de la sala liberan su canvas al subir a la GPU
+    const tex = createPlaceholderPaintingTexture(dayIndex);
+    const src = typeof tex.image?.toDataURL === 'function' ? tex.image.toDataURL('image/png') : '';
+    tex.dispose();
+    return src;
   }
 
   disposeDay(dayIndex) {
@@ -369,8 +386,9 @@ export class PaintingTextureManager {
   loadDayTexture(dayIndex, quality = 'full') {
     const fullUrl = this.getImageUrlForDay(dayIndex);
     const thumbUrl = this.getThumbUrlForDay(dayIndex);
-    const q = quality === 'thumb' && thumbUrl ? 'thumb' : 'full';
-    const key = `${dayIndex}:${fullUrl ? q : 'full'}`;
+    // Sin foto, el marcador también tiene versión pequeña (vista cenital y cuadros lejanos)
+    const q = quality === 'thumb' && (thumbUrl || !fullUrl) ? 'thumb' : 'full';
+    const key = `${dayIndex}:${q}`;
 
     if (this.cache.has(key)) {
       return Promise.resolve(this.cache.get(key));
@@ -389,7 +407,7 @@ export class PaintingTextureManager {
 
     const promise = new Promise((resolve) => {
       if (!url) {
-        done(createPlaceholderPaintingTexture(dayIndex), resolve);
+        done(createPlaceholderPaintingTexture(dayIndex, q === 'thumb' ? 0.5 : 1), resolve);
         return;
       }
 
