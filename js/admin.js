@@ -909,6 +909,11 @@ class AdminApp {
 
   async uploadCroppedPhoto() {
     if (!this.sourceImage || this.isUploading) return;
+    const scheduleError = this.getScheduleError();
+    if (scheduleError) {
+      this.showToast(scheduleError, 'error');
+      return;
+    }
     this.isUploading = true;
     this.uploadBtn.disabled = true;
     const prevLabel = this.uploadBtn.textContent;
@@ -1124,6 +1129,16 @@ class AdminApp {
   }
 
   /** Programada y con fecha futura → ms; si no, null (se publica al guardar). */
+  /** Con «Programada» elegida, la fecha tiene que existir y ser futura: nunca se publica por descuido. */
+  getScheduleError() {
+    if (this.publishModeEl.value !== 'schedule') return null;
+    if (!this.publishAtEl.value) return 'Elige fecha y hora de publicación, o cambia a «Al guardar».';
+    const t = new Date(this.publishAtEl.value).getTime();
+    if (!Number.isFinite(t)) return 'La fecha de publicación no es válida.';
+    if (t <= Date.now()) return 'Esa hora ya ha pasado. Elige una futura, o usa «Publicar ahora».';
+    return null;
+  }
+
   getPublishAt() {
     if (this.publishModeEl.value !== 'schedule' || !this.publishAtEl.value) return null;
     const t = new Date(this.publishAtEl.value).getTime();
@@ -1151,7 +1166,7 @@ class AdminApp {
     this.publishAtEl.disabled = !scheduled;
     const t = scheduled && this.publishAtEl.value ? new Date(this.publishAtEl.value).getTime() : null;
     const past = t !== null && t <= Date.now();
-    this.publishStateEl.textContent = !scheduled ? 'Inmediata' : past ? 'Hora ya pasada' : t ? this.formatPublishAt(t) : '';
+    this.publishStateEl.textContent = !scheduled ? 'Inmediata' : past ? 'Hora ya pasada' : t ? this.formatPublishAt(t) : 'Sin fecha';
     // Con foto ya subida y sin foto nueva en el recortador, la programación se guarda aparte
     const dirty = changed && `${this.publishModeEl.value}|${this.publishAtEl.value}` !== this.publishSnapshot;
     this.publishSaveBtn.hidden = !(info?.hasPhoto && !this.sourceImage && dirty);
@@ -1179,6 +1194,11 @@ class AdminApp {
 
   async saveSchedule() {
     const day = this.selectedDay;
+    const scheduleError = this.getScheduleError();
+    if (scheduleError) {
+      this.showToast(scheduleError, 'error');
+      return;
+    }
     const publishAt = this.getPublishAt();
     this.publishSaveBtn.disabled = true;
     try {
