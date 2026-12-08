@@ -9,32 +9,33 @@
  * bruma baja y niebla con dispersión hacia el sol.
  */
 import * as THREE from 'three';
-import { mixSeasons } from './seasons.js?v=36';
+import { mixSeasons } from './seasons.js?v=37';
 
 /* [invierno, primavera, verano, otoño]
    Una sola luz con carácter por estación, sobre un fondo casi negro:
    amanecer frío, lluvia suave, sol rasante dorado y atardecer. */
 export const SEASON_TABLE = {
-  sunElevation: [9, 32, 22, 7],
-  sunColor: ['#b8c8f6', '#e6edf5', '#ffc788', '#ffa070'],
-  sunIntensity: [2.6, 2.2, 3.5, 3.2],
-  skyLight: ['#8fa2c4', '#a4b8b4', '#c9b598', '#b89a86'],
-  groundLight: ['#262a33', '#262c2a', '#2e2820', '#2c221c'],
-  ambient: [0.95, 1.0, 0.7, 0.8],
-  // Cielo de hora azul / hora dorada: el fondo se funde en una bruma luminosa
-  zenith: ['#1a2336', '#1d2a2e', '#2a2520', '#2a1f1c'],
-  horizon: ['#6a7d9c', '#7d9690', '#c79f74', '#b07a5c'],
-  fogDensity: [0.024, 0.025, 0.015, 0.02],
-  exposure: [1.24, 1.16, 1.02, 1.12],
-  // Las nubes no se ven: solo su sombra cruza el paisaje
-  cloudCover: [0.42, 0.62, 0.22, 0.38],
-  mist: [0.32, 0.26, 0.0, 0.38],
-  wind: [0.35, 0.4, 0.15, 0.95],
-  snow: [1, 0, 0, 0],
-  petals: [0, 0.45, 0.04, 0],
-  pollen: [0, 0.1, 1, 0.08],
-  leaves: [0, 0, 0.04, 1],
-  shafts: [0.1, 0.15, 0.85, 0.45]
+  // Luz de día real sobre el campo: sol bajo y frío en invierno, alto y blanco en verano
+  sunElevation: [17, 38, 52, 26],
+  sunColor: ['#fff0dd', '#fff6ea', '#fff4e2', '#ffe0b8'],
+  sunIntensity: [2.7, 3.1, 3.5, 3.0],
+  skyLight: ['#b9c8dc', '#bcd0e6', '#c3d5ea', '#d0c8bb'],
+  groundLight: ['#5d5650', '#4c5634', '#6b5c3c', '#5c4a34'],
+  ambient: [0.62, 0.6, 0.58, 0.6],
+  // Cielo azul y una bruma pálida en el horizonte (perspectiva aérea)
+  zenith: ['#56739c', '#4a78b0', '#3d72b8', '#62789a'],
+  horizon: ['#c3ccd6', '#c6d3dd', '#d8d6cc', '#d6c8b4'],
+  fogDensity: [0.017, 0.014, 0.012, 0.015],
+  exposure: [1.0, 1.0, 0.96, 1.0],
+  // Las nubes no se ven desde el dron: solo su sombra cruza los campos
+  cloudCover: [0.5, 0.42, 0.24, 0.42],
+  mist: [0.28, 0.08, 0.0, 0.18],
+  wind: [0.35, 0.4, 0.3, 0.7],
+  snow: [0.55, 0, 0, 0],
+  petals: [0, 0, 0, 0],
+  pollen: [0, 0, 0.12, 0],
+  leaves: [0, 0, 0, 0.3],
+  shafts: [0, 0, 0, 0]
 };
 
 const mixScalar = (w, arr) => arr.reduce((acc, v, i) => acc + v * w[i], 0);

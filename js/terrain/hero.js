@@ -10,7 +10,7 @@
  * completa sale justo de ese rectángulo.
  */
 import * as THREE from 'three';
-import { TOP_D, TOP_W } from './prisms.js?v=36';
+import { TOP_D, TOP_W } from './fields.js?v=37';
 
 const LIFT = 0.42;
 /* Tamaño CSS de la <img> antes de transformarla (proporción 100 : 143) */

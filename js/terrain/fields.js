@@ -1,24 +1,41 @@
 /**
- * Terreno de luz · Prismas
- * Los 365 días en un único InstancedMesh. Cada prisma es un bloque de resina mate:
- *  - la tapa es la miniatura de la foto (del atlas), como una copia brillante;
- *  - los laterales toman el tono de la foto y dejan pasar su luz, más hacia arriba;
- *  - la altura es el brillo de la foto.
- * En la GPU: crecen con un rebote corto, se elevan al pasar el ratón y el día elegido
- * se ilumina por dentro al tocarlo. Una copia invertida hace de reflejo en el suelo mojado.
+ * Terreno de luz · Parcelas
+ * Cada día es una parcela de cultivo vista desde un dron, en un único InstancedMesh:
+ *  - la luz de la foto levanta la parcela en un bancal suave (más luz, más alta)
+ *    y aclara el cultivo; su tono lo tiñe un poco;
+ *  - el cultivo cambia con la estación (ver field-glsl.js);
+ *  - los taludes son de tierra, con hierba en primavera y verano y nieve en invierno;
+ *  - al pasar el ratón o elegir el día, la foto aparece sobre su parcela.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { PRISM_D, PRISM_W, cellOf } from './layout.js?v=36';
-import { ATLAS_SIZE, PAD, STRIDE_X, STRIDE_Y, ThumbAtlas } from './atlas.js?v=36';
+import { CELL_Z, PRISM_D, PRISM_W, cellOf, rowCount } from './layout.js?v=37';
+import { FIELD_GLSL } from './field-glsl.js?v=37';
+import { SEASON_GLSL } from './seasons.js?v=37';
+import { ATLAS_SIZE, PAD, STRIDE_X, STRIDE_Y, ThumbAtlas } from './atlas.js?v=37';
 
-const MIN_HEIGHT = 0.05;
-const MAX_HEIGHT = 2.3;
+const MIN_HEIGHT = 0.02;
+const MAX_HEIGHT = 0.32;
 const RISE_SECONDS = 1.25;
-const BEVEL = 0.03;
+/** Lo que el talud sobresale por cada lado en la base. */
+const BANK = 0.05;
 
 export function heightForLight(light) {
-  return 0.14 + Math.pow(light, 1.15) * (MAX_HEIGHT - 0.14);
+  return 0.03 + Math.pow(light, 1.2) * (MAX_HEIGHT - 0.03);
+}
+
+/** Bancal: caja con la base más ancha que la tapa, de modo que los lados son taludes. */
+function bankGeometry() {
+  const g = new THREE.BoxGeometry(PRISM_W, 1, PRISM_D);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) < 0) {
+      pos.setX(i, pos.getX(i) + Math.sign(pos.getX(i)) * BANK);
+      pos.setZ(i, pos.getZ(i) + Math.sign(pos.getZ(i)) * BANK);
+    }
+  }
+  g.translate(0, 0.5, 0);
+  g.computeVertexNormals();
+  return g;
 }
 
 const RISE_GLSL = /* glsl */`
@@ -54,15 +71,14 @@ const RISE_APPLY = /* glsl */`
   }
 `;
 
-export class PrismField {
+export class ParcelField {
   constructor(year, total, shared, patch) {
     this.year = year;
     this.total = total;
     this.heights = new Float32Array(total + 1).fill(MIN_HEIGHT);
     this.atlas = new ThumbAtlas();
 
-    const geometry = new RoundedBoxGeometry(PRISM_W, 1, PRISM_D, 2, BEVEL);
-    geometry.translate(0, 0.5, 0);
+    const geometry = bankGeometry();
 
     this.aLight = new THREE.InstancedBufferAttribute(new Float32Array(total), 1);
     this.aT0 = new THREE.InstancedBufferAttribute(new Float32Array(total).fill(-100), 1);
@@ -86,11 +102,13 @@ export class PrismField {
       uPulse: { value: 0 },
       uGlow: { value: 0 },
       uAtlas: { value: this.atlas.texture },
-      uMirror: { value: 0 }
+      uMirror: { value: 0 },
+      uLength: { value: (rowCount(year) - 1) * CELL_Z },
+      uEmpty: { value: 1 }
     };
 
     const make = (key, mirror) => {
-      const material = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.0 });
+      const material = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.0 });
       patch(material, shared, {
         key,
         uniforms: this.uniforms,
@@ -103,6 +121,7 @@ export class PrismField {
           uniform float uHoverAmt;
           uniform float uGlow;
           uniform float uMirror;
+          uniform float uEmpty;
           uniform sampler2D uAtlas;
           varying float vLight;
           varying float vDay;
@@ -110,15 +129,20 @@ export class PrismField {
           varying vec3 vLocal;
           varying vec3 vThumb;
           varying float vUp;
-          // Zona plana de la tapa (sin el bisel) en coordenadas de imagen 0..1
+          ${SEASON_GLSL}
+          ${FIELD_GLSL}
+          float trFieldRough = 0.92;
+          uniform float uLength;
+          float trPhase() { return clamp(-vTrWorld.z / max(1.0, uLength), 0.0, 1.0); }
+          // Tapa de la parcela en coordenadas de imagen 0..1
           vec2 trTopUv() {
-            vec2 half_ = vec2(${(PRISM_W / 2 - BEVEL).toFixed(4)}, ${(PRISM_D / 2 - BEVEL).toFixed(4)});
+            vec2 half_ = vec2(${(PRISM_W / 2).toFixed(4)}, ${(PRISM_D / 2).toFixed(4)});
             return vec2(vLocal.x / half_.x, vLocal.z / half_.y) * 0.5 + 0.5;
           }
           float trTopMask() {
             vec2 uv = trTopUv();
             float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-            return inside * step(0.9, vUp) * step(0.995, vTopness) * vThumb.z;
+            return inside * step(0.9, vUp) * step(0.995, vTopness);
           }
           vec3 trThumb() {
             vec2 uv = clamp(trTopUv(), 0.0, 1.0);
@@ -129,33 +153,40 @@ export class PrismField {
         fragmentColor: /* glsl */`
           {
             float isSel = 1.0 - step(0.5, abs(vDay - uSelected));
+            float isHover = 1.0 - step(0.5, abs(vDay - uHover));
             float top = trTopMask();
-            vec3 resin = diffuseColor.rgb * (0.55 + 0.45 * smoothstep(0.0, 0.8, vTopness));
-            diffuseColor.rgb = mix(resin, trThumb(), top);
-            diffuseColor.rgb *= mix(1.0, mix(0.35, 1.05, isSel), uFocus);
-            diffuseColor.rgb *= 1.0 - uMirror * 0.55;
+            vec4 w = seasonWeights(trPhase());
+            float seed = trHash(vec2(floor(vDay + 0.5), 7.0));
+            // Tono y luz de la foto: la luz aclara el cultivo, el tono lo tiñe un poco
+            vec3 tone = diffuseColor.rgb;
+            float toneLum = max(dot(tone, vec3(0.2126, 0.7152, 0.0722)), 0.02);
+            vec3 crop = fieldColor(vTrWorld.xz, seed, w, trFieldRough);
+            crop *= 0.62 + vLight * 0.6;
+            crop = mix(crop, crop * clamp(tone / toneLum, 0.4, 2.2), 0.28);
+            // Taludes de tierra: hierba en primavera y verano, nieve arriba en invierno
+            vec3 bank = mix(F_SOIL_DARK * 1.3, F_GRASS * 0.9, (w.y + w.z * 0.6) * 0.8);
+            bank = mix(bank, F_SNOW * 0.8, w.x * smoothstep(0.4, 1.0, vTopness) * 0.7);
+            vec3 col = mix(bank, crop, top);
+            // Día sin foto: barbecho pálido
+            col = mix(col, mix(F_DRY, F_SNOW * 0.7, w.x * 0.6) * 0.75, uEmpty * (1.0 - vThumb.z) * step(vLight, 0.001));
+            // La foto aparece sobre su parcela al pasar el ratón o al elegirla
+            float reveal = top * vThumb.z * max(isSel * uFocus, isHover * uHoverAmt);
+            col = mix(col, trThumb(), reveal);
+            // Al elegir un día, el resto del campo se apaga un poco
+            col *= mix(1.0, mix(0.55, 1.0, isSel), uFocus);
+            diffuseColor.rgb = col;
           }
         `,
         fragmentRoughness: /* glsl */`
-          // La tapa es una copia satinada; los lados, resina mate (más brillante si llueve)
-          roughnessFactor = mix(0.62, 0.32, trTopMask());
-          roughnessFactor = mix(roughnessFactor, 0.18, uWet * 0.8);
+          roughnessFactor = mix(0.95, trFieldRough, trTopMask());
+          roughnessFactor = mix(roughnessFactor, 0.55, uWet * 0.6);
         `,
         fragmentEmissive: /* glsl */`
           {
             float isSel = 1.0 - step(0.5, abs(vDay - uSelected));
-            float isHover = 1.0 - step(0.5, abs(vDay - uHover));
             float top = trTopMask();
-            // La luz de la foto atraviesa la resina: más fuerte arriba y en los días luminosos
-            float through = pow(vLight, 2.2) * 0.42 * smoothstep(0.1, 1.0, vTopness) * (1.0 - top);
-            float focus = mix(1.0, mix(0.25, 1.3, isSel), uFocus);
-            totalEmissiveRadiance += diffuseColor.rgb * through * focus;
-            // La miniatura se ve en la penumbra: tiene algo de luz propia
-            totalEmissiveRadiance += diffuseColor.rgb * top * 0.5 * focus;
-            totalEmissiveRadiance += diffuseColor.rgb * isHover * uHoverAmt * 0.3;
-            // Destello del día elegido al tocarlo
-            totalEmissiveRadiance += vec3(1.0, 0.92, 0.8) * isSel * uGlow * (0.35 + 0.65 * vTopness);
-            totalEmissiveRadiance *= 1.0 - uMirror * 0.6;
+            // Leve destello del día elegido al tocarlo
+            totalEmissiveRadiance += vec3(1.0, 0.95, 0.85) * isSel * uGlow * top * 0.25;
           }
         `
       });
@@ -169,21 +200,6 @@ export class PrismField {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.renderOrder = 0;
-
-    // Reflejo en el suelo mojado: la misma rejilla invertida bajo el suelo
-    this.mirrorUniforms = { ...this.uniforms, uMirror: { value: 1 } };
-    const mirrorMat = make('tr-prism-mirror', true);
-    const prevCompile = mirrorMat.onBeforeCompile;
-    mirrorMat.onBeforeCompile = (shader, r) => {
-      prevCompile(shader, r);
-      shader.uniforms.uMirror = this.mirrorUniforms.uMirror;
-    };
-    this.mirror = new THREE.InstancedMesh(geometry, mirrorMat, total);
-    this.mirror.instanceMatrix = this.mesh.instanceMatrix;
-    this.mirror.frustumCulled = false;
-    this.mirror.scale.y = -1;
-    this.mirror.renderOrder = -1;
-    this.mirror.visible = false;
 
     // Sombra con la misma animación de altura
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -209,7 +225,6 @@ export class PrismField {
       this.setMatrix(day, MIN_HEIGHT);
       this.mesh.setColorAt(day - 1, color);
     }
-    this.mirror.instanceColor = this.mesh.instanceColor;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor.needsUpdate = true;
   }
@@ -294,17 +309,15 @@ export class PrismField {
     u.uHoverAmt.value = hoverAmt;
     u.uPulse.value = pulse;
     u.uGlow.value = glow;
-    this.mirror.visible = wet > 0.03;
   }
 
   dispose() {
     this.geometry.dispose();
     this.material.dispose();
-    this.mirror.material.dispose();
     this.depthMaterial.dispose();
     this.atlas.dispose();
   }
 }
 
-export const TOP_W = PRISM_W - BEVEL * 2;
-export const TOP_D = PRISM_D - BEVEL * 2;
+export const TOP_W = PRISM_W;
+export const TOP_D = PRISM_D;

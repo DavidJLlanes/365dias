@@ -58,7 +58,7 @@ export class TerrainPostFX {
     this.blurV.uniforms.uDir.value.set(0, 1);
     this.composer.addPass(this.blurH);
     this.composer.addPass(this.blurV);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.6, 0.95);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.18, 0.5, 1.1);
     // El bloom a media resolución basta y cuesta la cuarta parte
     const bloomSetSize = this.bloom.setSize.bind(this.bloom);
     this.bloom.setSize = (w, h) => bloomSetSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
