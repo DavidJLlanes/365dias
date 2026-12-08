@@ -141,7 +141,7 @@ export class RedesPanel {
       const stateEl = box.querySelector('[data-role="state"]');
       stateEl.classList.toggle('is-warn', Boolean(a.expired || a.expiringSoon || a.refreshError));
       stateEl.textContent = a.connected
-        ? `@${a.username || '¿?'} · ${a.expired ? 'caducado' : `caduca ${a.expiresEstimated ? 'hacia el ' : 'el '}${fmtDate(a.expiresAt)}`}`
+        ? `@${a.username || '¿?'} · ${a.expired ? 'caducado' : a.neverExpires ? 'no caduca' : `caduca ${a.expiresEstimated ? 'hacia el ' : 'el '}${fmtDate(a.expiresAt)}`}`
         : 'Sin conectar';
       box.querySelector('[data-role="connect"]').textContent = a.connected ? 'Cambiar token' : 'Conectar';
       box.querySelector('[data-role="disconnect"]').hidden = !a.connected;
@@ -263,7 +263,7 @@ export class RedesPanel {
       const data = await this.request('/api/admin/redes/cuenta', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ network: red, token, appSecret: form.elements.appSecret?.value.trim() || '' })
+        body: JSON.stringify({ network: red, token, appId: form.elements.appId?.value.trim() || '', appSecret: form.elements.appSecret?.value.trim() || '' })
       });
       form.reset();
       form.hidden = true;
