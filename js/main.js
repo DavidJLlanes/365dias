@@ -1,12 +1,13 @@
-import { AudioEngine } from './audio.js?v=31';
-import { Gallery3D } from './gallery3d.js?v=31';
-import { PaintingTextureManager } from './textures.js?v=31';
-import { GalleryUI } from './ui.js?v=31';
-import { CalendarView } from './calendar.js?v=31';
-import { PhotoViewer } from './viewer.js?v=31';
-import { initCustomCursor } from './cursor.js?v=31';
-import { ProjectPage } from './proyecto.js?v=31';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=31';
+import { AudioEngine } from './audio.js?v=32';
+import { Gallery3D } from './gallery3d.js?v=32';
+import { PaintingTextureManager } from './textures.js?v=32';
+import { GalleryUI } from './ui.js?v=32';
+import { CalendarView } from './calendar.js?v=32';
+import { PhotoViewer } from './viewer.js?v=32';
+import { TerrainView } from './terrain/terrain-view.js?v=32';
+import { initCustomCursor } from './cursor.js?v=32';
+import { ProjectPage } from './proyecto.js?v=32';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=32';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {
@@ -77,6 +78,7 @@ async function bootstrap() {
   let gallery = null;
   let calendar = null;
   let viewer = null;
+  let terrain = null;
 
   const ui = new GalleryUI(audio, {
     onEnterGallery: () => {
@@ -195,13 +197,15 @@ async function bootstrap() {
 
   viewer = new PhotoViewer({
     audio,
-    getSourceRect: (day) => gallery.getPaintingScreenRect(day),
+    getSourceRect: (day) => (terrain.isOpen() ? terrain.getPhotoScreenRect(day) : gallery.getPaintingScreenRect(day)),
     onOpen: () => {
-      // La sala deja de dibujarse mientras la tapa la foto
+      // La sala (o el terreno) deja de dibujarse mientras la tapa la foto
       gallery.setPaused(true);
+      terrain.setPaused(true);
     },
     onBeforeClose: () => {
-      gallery.setPaused(false);
+      if (terrain.isOpen()) terrain.setPaused(false);
+      else gallery.setPaused(false);
     }
   });
 
@@ -223,6 +227,27 @@ async function bootstrap() {
   });
   // La sala deja de dibujarse solo cuando el calendario la tapa por completo
   calendar.onCovered = () => gallery.setPaused(true);
+
+  // Terreno de luz: vista independiente, se abre desde el mismo selector
+  terrain = new TerrainView({
+    textureManager,
+    audio,
+    getActiveDay: () => gallery.activeDay,
+    onFullscreen: (day) => {
+      if (viewer.isOpen()) return;
+      viewer.open(day, textureManager.getFullImageSrc(day));
+    },
+    onCovered: () => gallery.setPaused(true)
+  });
+  calendar.onEnterTerrain = () => {
+    if (gallery.mode === 'detail') gallery.closeDetail();
+    else if (gallery.mode === 'topdown') gallery.closeTopDown();
+    terrain.open();
+  };
+  calendar.onLeaveTerrain = (next) => {
+    terrain.close();
+    if (next === 'sala') gallery.setPaused(false);
+  };
 
   const refreshGalleryIfChanged = async () => {
     const changedDays = await textureManager.syncManifestChanges();

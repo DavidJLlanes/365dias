@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=31';
+import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=32';
 
 /**
  * Generador determinista de números pseudoaleatorios por día,
