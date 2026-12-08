@@ -564,8 +564,8 @@ async function handleApiPhotosList(res, year) {
       ...info,
       hasPhoto: Boolean(file),
       file,
-      url: file ? `/${file}?v=${updatedAt || 1}` : null,
-      thumbUrl: manifest.thumbsByDay[d] ? `/${manifest.thumbsByDay[d]}` : null,
+      url: file ? adminImageUrl(`${file}?v=${updatedAt || 1}`, pending.has(d)) : null,
+      thumbUrl: manifest.thumbsByDay[d] ? adminImageUrl(manifest.thumbsByDay[d], pending.has(d)) : null,
       hasThumb: Boolean(manifest.thumbsByDay[d]),
       hasOg: Boolean(manifest.ogByDay[d]),
       caption: manifest.captionsByDay[d] || '',
@@ -646,7 +646,7 @@ async function handleApiPhotoUpload(req, res, year, day, publishAt) {
     year,
     day,
     file: `${yearDirRel(year)}/${filename}`,
-    url: `/${yearDirRel(year)}/${filename}?v=${updatedAt}`,
+    url: adminImageUrl(`${yearDirRel(year)}/${filename}?v=${updatedAt}`, pending.has(day)),
     sizeBytes: sizesByDay[day] || body.length,
     updatedAt,
     publishAt: pending.get(day) || null,
@@ -1183,6 +1183,13 @@ function isPublicPath(relPath) {
   return PUBLIC_DIRS.includes(parts[0]);
 }
 
+const ADMIN_IMAGE_RE = /^images\/(?:\d{4}\/)?(?:thumbs\/|og\/)?\d{4}\.(?:webp|jpe?g|png)$/;
+
+/** Ruta de una foto para el panel: las programadas van por la API (con contraseña). */
+function adminImageUrl(rel, isPending) {
+  return isPending ? `/api/admin/image?p=${encodeURIComponent(rel.split('?')[0])}&${rel.split('?')[1] || ''}` : `/${rel}`;
+}
+
 /** Fotos programadas (y sus miniaturas) no se sirven hasta su hora; los textos van solo en el manifest. */
 async function isHiddenImage(relPath) {
   if (/^images\/(?:\d{4}\/)?captions\.json$/.test(relPath)) return true;
@@ -1194,7 +1201,7 @@ async function isHiddenImage(relPath) {
   return pending.has(Number.parseInt(m[2], 10));
 }
 
-async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false) {
+async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false, cacheOverride = null) {
   const normalizedRoot = path.resolve(ROOT_DIR);
   const normalizedTarget = path.resolve(absPath);
   if (!normalizedTarget.startsWith(normalizedRoot + path.sep) && normalizedTarget !== normalizedRoot) {
@@ -1217,9 +1224,9 @@ async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false)
     const isNoStore = base === 'manifest.json' || base === 'captions.json' || ext === '.html'
       || ext === '.webmanifest' || base === 'sw.js';
     // Lo que lleva ?v= cambia de URL al cambiar, así que puede guardarse mucho tiempo
-    const cache = isNoStore
+    const cache = cacheOverride || (isNoStore
       ? 'no-store'
-      : (hasVersion || ext === '.woff2' ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+      : (hasVersion || ext === '.woff2' ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'));
 
     res.writeHead(200, {
       'Content-Type': contentType,
@@ -1304,6 +1311,17 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 200, await readProyecto());
           return;
         }
+      }
+
+      // Fotos programadas: el público no las ve hasta su hora, el panel sí
+      if (pathname === '/api/admin/image' && (method === 'GET' || method === 'HEAD')) {
+        const rel = String(reqUrl.searchParams.get('p') || '');
+        if (!ADMIN_IMAGE_RE.test(rel)) {
+          notFound(res);
+          return;
+        }
+        await serveStaticFile(res, path.join(ROOT_DIR, rel), method, false, 'private, no-store');
+        return;
       }
 
       const year = yearFromQuery(reqUrl);
