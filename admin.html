@@ -67,7 +67,7 @@
   <link rel="apple-touch-startup-image" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2048x1536.png" />
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash/splash-1488x2266.png" />
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2266x1488.png" />
-  <link rel="stylesheet" href="/css/admin.css?v=5" />
+  <link rel="stylesheet" href="/css/admin.css?v=6" />
   <script src="/js/sw-register.js?v=1" defer></script>
 </head>
 <body>
@@ -300,6 +300,73 @@
       </div>
     </section>
 
+    <!-- Redes: Instagram y Threads -->
+    <section class="redes-section" aria-label="Redes">
+      <div class="proyecto-head">
+        <h2 class="insights-title">Redes</h2>
+        <span id="redes-mode" class="redes-mode"></span>
+      </div>
+      <ul id="redes-warnings" class="redes-warnings" hidden></ul>
+
+      <div class="redes-grid">
+        <div class="redes-block">
+          <h3 class="redes-sub">Cuentas</h3>
+          <div class="redes-account" data-red="ig">
+            <div class="redes-account-line">
+              <span class="redes-account-name">Instagram</span>
+              <span class="redes-account-state" data-role="state">Sin conectar</span>
+            </div>
+            <div class="redes-account-actions">
+              <button class="btn btn-ghost btn-sm" type="button" data-role="connect">Conectar</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-role="disconnect" hidden>Desconectar</button>
+            </div>
+            <form class="redes-token-form" data-role="form" hidden>
+              <input class="caption-input redes-input" type="password" name="token" autocomplete="off" spellcheck="false" placeholder="Token de acceso de Instagram" aria-label="Token de Instagram" />
+              <button class="btn btn-secondary btn-sm" type="submit">Guardar</button>
+            </form>
+          </div>
+          <div class="redes-account" data-red="threads">
+            <div class="redes-account-line">
+              <span class="redes-account-name">Threads</span>
+              <span class="redes-account-state" data-role="state">Sin conectar</span>
+            </div>
+            <div class="redes-account-actions">
+              <button class="btn btn-ghost btn-sm" type="button" data-role="connect">Conectar</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-role="disconnect" hidden>Desconectar</button>
+            </div>
+            <form class="redes-token-form" data-role="form" hidden>
+              <input class="caption-input redes-input" type="password" name="token" autocomplete="off" spellcheck="false" placeholder="Token de acceso de Threads" aria-label="Token de Threads" />
+              <input class="caption-input redes-input" type="password" name="appSecret" autocomplete="off" spellcheck="false" placeholder="Clave secreta de la app (solo si el token dura 1 hora)" aria-label="Clave secreta de la app de Threads" />
+              <button class="btn btn-secondary btn-sm" type="submit">Guardar</button>
+            </form>
+          </div>
+          <p class="insights-note">Los tokens se guardan solo en el servidor, fuera de la web, y se renuevan solos.</p>
+        </div>
+
+        <div class="redes-block">
+          <h3 class="redes-sub">Publicación</h3>
+          <label class="redes-check"><input id="redes-auto" type="checkbox" /> Publicar cada foto al hacerse pública</label>
+          <label class="redes-check"><input id="redes-ig" type="checkbox" /> Instagram</label>
+          <label class="redes-check"><input id="redes-threads" type="checkbox" /> Threads</label>
+          <label class="redes-check"><input id="redes-caption-on" type="checkbox" /> Pie de foto</label>
+          <textarea id="redes-caption" class="caption-input" rows="3" maxlength="1000" aria-label="Plantilla del pie"></textarea>
+          <p class="insights-note">{dia} · {fecha} · {texto} · {url}</p>
+          <button id="redes-save" class="btn btn-secondary btn-sm" type="button" disabled>Guardar</button>
+        </div>
+
+        <div class="redes-block">
+          <h3 class="redes-sub">Prueba</h3>
+          <p class="insights-note">Publica de verdad una foto ahora, aunque no sea su día. No cuenta como publicación del día: bórrala luego de la red.</p>
+          <select id="redes-test-day" class="year-select redes-select" aria-label="Foto para la prueba"></select>
+          <label class="redes-check"><input id="redes-test-ig" type="checkbox" /> Instagram</label>
+          <label class="redes-check"><input id="redes-test-threads" type="checkbox" /> Threads</label>
+          <button id="redes-test-btn" class="btn btn-secondary btn-sm" type="button" disabled>Probar publicación en redes</button>
+        </div>
+      </div>
+
+      <ol id="redes-log" class="redes-log"></ol>
+    </section>
+
     <!-- Visitas y copia de seguridad -->
     <section class="insights-section" aria-label="Visitas y copia de seguridad">
       <div class="insights-block">
@@ -323,6 +390,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=13"></script>
+  <script type="module" src="/js/admin.js?v=14"></script>
 </body>
 </html>

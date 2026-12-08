@@ -1085,3 +1085,158 @@ select {
 .proyecto-text-input {
   min-height: 220px;
 }
+
+/* ---------- Redes (Instagram y Threads) ---------- */
+.redes-section {
+  padding: 40px 0 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.redes-mode {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.redes-warnings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--danger);
+}
+.redes-warnings[hidden] {
+  display: none;
+}
+.redes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 40px;
+}
+.redes-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.redes-sub {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+}
+.redes-account {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.redes-account-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.redes-account-state {
+  color: var(--text-dim);
+  text-align: right;
+}
+.redes-account-state.is-warn {
+  color: var(--danger);
+}
+.redes-account-actions {
+  display: flex;
+  gap: 8px;
+}
+.redes-token-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.redes-token-form[hidden] {
+  display: none;
+}
+.redes-input {
+  min-height: 0;
+}
+.redes-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.redes-check input {
+  accent-color: var(--text);
+}
+.redes-select {
+  max-width: 100%;
+  margin: 0;
+}
+.redes-block .caption-input:disabled {
+  opacity: 0.4;
+}
+.redes-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.redes-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.redes-row-label {
+  color: var(--text);
+  min-width: 200px;
+}
+.redes-row-status {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.redes-row.is-publicada .redes-row-status {
+  color: var(--ok);
+}
+.redes-row.is-error .redes-row-status {
+  color: var(--danger);
+}
+.redes-row-link {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.redes-row-link:hover {
+  color: var(--text);
+}
+.redes-row-error {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.day-card-social {
+  display: inline-flex;
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.social-mark {
+  color: var(--text-dim);
+}
+.social-mark.is-publicada {
+  color: var(--ok);
+}
+.social-mark.is-error {
+  color: var(--danger);
+}

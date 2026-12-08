@@ -59,6 +59,18 @@ El servidor cuenta las visitas de la galería y las fotos más vistas en `data/s
 
 En el estudio de `/admin`, el bloque «Publicación» decide cuándo sale cada foto: «Al guardar» o «Programada» con fecha y hora. Un día que aún no ha llegado se programa solo para su fecha a la hora elegida la última vez (09:00 por defecto). Hasta su hora, la foto, su miniatura y su texto no aparecen en la galería, el archivo, el RSS ni el sitemap, y su archivo da 404; el servidor la publica solo en cuanto llega la hora. La programación se guarda en `data/schedule.json` y el filtro «Programadas» las lista.
 
+## Redes: Instagram y Threads
+
+`social.mjs` publica cada foto en Instagram y Threads con las API oficiales de Meta en cuanto se hace pública (a su hora programada o al guardarla). Se gestiona en `/admin` → «Redes».
+
+- **Solo desde el 1 de enero de 2027** (hora de Madrid) y solo con fotos que se hacen públicas desde esa fecha. Antes no publica nada de forma automática. La fecha se puede cambiar con `SOCIAL_AUTO_FROM` (ISO 8601).
+- **Prueba:** «Probar publicación en redes» publica de verdad la foto elegida, a propósito y en dos clics. No cuenta como la publicación de ese día; bórrala luego en la red.
+- **Sin duplicados:** el estado de cada foto y red (pendiente, publicada, error) se guarda en `data/redes.json`. Si Meta falla, reintenta a los 5 min, 15 min, 1 h, 3 h y 8 h; después queda en error con botón «Reintentar». Si el servidor se corta en mitad de una publicación, no reintenta solo.
+- **Imágenes:** el panel genera `ig/NNNN.jpg` (1080 × 1350, 4:5, la foto entera sobre blanco) y `redes/NNNN.jpg` (la foto tal cual, para Threads). No son públicas: Meta las descarga por un enlace temporal de 30 minutos (`/api/redes/img/…`).
+- **Tokens:** se pegan en el panel y se guardan en `~/.365fotos/redes-secretos.json` (permisos 600, fuera del repositorio y de la web; otra ruta con `SOCIAL_SECRETS_FILE`). También valen `META_IG_TOKEN` y `META_THREADS_TOKEN`. Se renuevan solos cada semana y el panel avisa si alguno va a caducar.
+- **Pie:** plantilla editable con `{dia}`, `{fecha}`, `{texto}` y `{url}`; se puede desactivar.
+- Un fallo en redes nunca afecta a la web.
+
 ## El Proyecto e información legal
 
 En la portada, «El Proyecto» abre `/proyecto` (retrato y texto del autor); al final, «Aviso legal · Privacidad · Cookies» abre la información legal en un modal. El texto y el retrato se cambian al final de `/admin` (`data/proyecto.json` e `images/proyecto.webp`; sin retrato subido se usa `images/proyecto-retrato.webp`).
