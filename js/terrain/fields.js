@@ -8,10 +8,10 @@
  *  - al pasar el ratón o elegir el día, la foto aparece sobre su parcela.
  */
 import * as THREE from 'three';
-import { CELL_Z, PRISM_D, PRISM_W, cellOf, rowCount } from './layout.js?v=37';
-import { FIELD_GLSL } from './field-glsl.js?v=37';
-import { SEASON_GLSL } from './seasons.js?v=37';
-import { ATLAS_SIZE, PAD, STRIDE_X, STRIDE_Y, ThumbAtlas } from './atlas.js?v=37';
+import { CELL_Z, PRISM_D, PRISM_W, cellOf, rowCount } from './layout.js?v=38';
+import { FIELD_GLSL } from './field-glsl.js?v=38';
+import { SEASON_GLSL } from './seasons.js?v=38';
+import { ATLAS_SIZE, PAD, STRIDE_X, STRIDE_Y, ThumbAtlas } from './atlas.js?v=38';
 
 const MIN_HEIGHT = 0.02;
 const MAX_HEIGHT = 0.32;

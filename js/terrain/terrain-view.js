@@ -7,13 +7,13 @@
  *   pantalla completa con el visor de siempre (misma X).
  * - Con ratón: el prisma bajo el puntero se eleva y la cámara sigue al puntero (paralaje).
  */
-import { GALLERY_CONFIG } from '../config.js?v=37';
-import { Landscape } from './landscape.js?v=37';
-import { collectDays } from './light.js?v=37';
-import { Ambience } from './ambience.js?v=37';
-import { cellOf, monthOfDay, rowCount } from './layout.js?v=37';
-import { ScrollPhysics } from './physics.js?v=37';
-import { HERO_CSS_H, HERO_CSS_W, quadToMatrix3d } from './hero.js?v=37';
+import { GALLERY_CONFIG } from '../config.js?v=38';
+import { Landscape } from './landscape.js?v=38';
+import { collectDays } from './light.js?v=38';
+import { Ambience } from './ambience.js?v=38';
+import { cellOf, monthOfDay, rowCount } from './layout.js?v=38';
+import { ScrollPhysics } from './physics.js?v=38';
+import { HERO_CSS_H, HERO_CSS_W, quadToMatrix3d } from './hero.js?v=38';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',

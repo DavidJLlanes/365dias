@@ -7,8 +7,8 @@
  * invierno; las encinas siguen verdes todo el año. El viento las mece un poco.
  */
 import * as THREE from 'three';
-import { CELL_X, CELL_Z, COLUMNS, GRID_WIDTH } from './layout.js?v=37';
-import { SEASON_GLSL, rng } from './seasons.js?v=37';
+import { CELL_X, CELL_Z, COLUMNS, GRID_WIDTH } from './layout.js?v=38';
+import { SEASON_GLSL, rng } from './seasons.js?v=38';
 
 const POPLAR = 1;
 const OAK = 0;

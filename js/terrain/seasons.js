@@ -4,8 +4,8 @@
  * senderos de hierba, caminos de tierra y un mosaico de fincas hasta el horizonte.
  */
 import * as THREE from 'three';
-import { CELL_Z, GRID_WIDTH } from './layout.js?v=37';
-import { FIELD_GLSL } from './field-glsl.js?v=37';
+import { CELL_Z, GRID_WIDTH } from './layout.js?v=38';
+import { FIELD_GLSL } from './field-glsl.js?v=38';
 
 /* Centros de cada estación en la fase del año (0 = 1 de enero) y anchura del fundido */
 const CENTERS = [0.04, 0.3, 0.56, 0.81];

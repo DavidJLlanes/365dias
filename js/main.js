@@ -1,13 +1,14 @@
-import { AudioEngine } from './audio.js?v=37';
-import { Gallery3D } from './gallery3d.js?v=37';
-import { PaintingTextureManager } from './textures.js?v=37';
-import { GalleryUI } from './ui.js?v=37';
-import { CalendarView } from './calendar.js?v=37';
-import { PhotoViewer } from './viewer.js?v=37';
-import { TerrainView } from './terrain/terrain-view.js?v=37';
-import { initCustomCursor } from './cursor.js?v=37';
-import { ProjectPage } from './proyecto.js?v=37';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=37';
+import { AudioEngine } from './audio.js?v=38';
+import { Gallery3D } from './gallery3d.js?v=38';
+import { PaintingTextureManager } from './textures.js?v=38';
+import { GalleryUI } from './ui.js?v=38';
+import { CalendarView } from './calendar.js?v=38';
+import { PhotoViewer } from './viewer.js?v=38';
+import { TerrainView } from './terrain/terrain-view.js?v=38';
+import { MaquetaView } from './maqueta/maqueta-view.js?v=38';
+import { initCustomCursor } from './cursor.js?v=38';
+import { ProjectPage } from './proyecto.js?v=38';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=38';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {
@@ -79,6 +80,7 @@ async function bootstrap() {
   let calendar = null;
   let viewer = null;
   let terrain = null;
+  let maqueta = null;
 
   const ui = new GalleryUI(audio, {
     onEnterGallery: () => {
@@ -197,14 +199,19 @@ async function bootstrap() {
 
   viewer = new PhotoViewer({
     audio,
-    getSourceRect: (day) => (terrain.isOpen() ? terrain.getPhotoScreenRect(day) : gallery.getPaintingScreenRect(day)),
+    getSourceRect: (day) => {
+      if (maqueta.isOpen()) return maqueta.getPhotoScreenRect(day);
+      return terrain.isOpen() ? terrain.getPhotoScreenRect(day) : gallery.getPaintingScreenRect(day);
+    },
     onOpen: () => {
-      // La sala (o el terreno) deja de dibujarse mientras la tapa la foto
+      // La sala (o el terreno, o la maqueta) deja de dibujarse mientras la tapa la foto
       gallery.setPaused(true);
       terrain.setPaused(true);
+      maqueta.setPaused(true);
     },
     onBeforeClose: () => {
-      if (terrain.isOpen()) terrain.setPaused(false);
+      if (maqueta.isOpen()) maqueta.setPaused(false);
+      else if (terrain.isOpen()) terrain.setPaused(false);
       else gallery.setPaused(false);
     }
   });
@@ -246,6 +253,28 @@ async function bootstrap() {
   };
   calendar.onLeaveTerrain = (next) => {
     terrain.close();
+    if (next === 'sala') gallery.setPaused(false);
+  };
+
+  // Maqueta: otra vista independiente (js/maqueta/), mismo selector y mismo visor
+  maqueta = new MaquetaView({
+    textureManager,
+    audio,
+    getConfig: () => GALLERY_CONFIG,
+    getActiveDay: () => gallery.activeDay,
+    onFullscreen: (day) => {
+      if (viewer.isOpen()) return;
+      viewer.open(day, textureManager.getFullImageSrc(day));
+    },
+    onCovered: () => gallery.setPaused(true)
+  });
+  calendar.onEnterMaqueta = () => {
+    if (gallery.mode === 'detail') gallery.closeDetail();
+    else if (gallery.mode === 'topdown') gallery.closeTopDown();
+    maqueta.open();
+  };
+  calendar.onLeaveMaqueta = (next) => {
+    maqueta.close();
     if (next === 'sala') gallery.setPaused(false);
   };
 

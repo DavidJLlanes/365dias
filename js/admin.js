@@ -1,4 +1,4 @@
-import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=37';
+import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=38';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=1';
 
 const OUT_W = GALLERY_CONFIG.photoExportWidth || 1000;
