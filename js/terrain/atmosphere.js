@@ -9,7 +9,7 @@
  * bruma baja y niebla con dispersión hacia el sol.
  */
 import * as THREE from 'three';
-import { mixSeasons } from './seasons.js?v=34';
+import { mixSeasons } from './seasons.js?v=35';
 
 /* [invierno, primavera, verano, otoño]
    Una sola luz con carácter por estación, sobre un fondo casi negro:

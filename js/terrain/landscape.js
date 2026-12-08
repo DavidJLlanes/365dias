@@ -7,15 +7,15 @@
  * prisma. La calidad se adapta sola para mantener los 60 fps.
  */
 import * as THREE from 'three';
-import { CELL_Z, GRID_WIDTH, rowCount, rowOfZ, yearPhaseAtZ, zOfRow } from './layout.js?v=34';
-import { PrismField } from './prisms.js?v=34';
-import { createGround, seasonWeights } from './seasons.js?v=34';
-import { applyAtmosphere, createSharedUniforms, patchStandardMaterial } from './atmosphere.js?v=34';
-import { createSky } from './sky.js?v=34';
-import { createWeather } from './weather.js?v=34';
-import { TerrainPostFX } from './postfx.js?v=34';
-import { HeroPhoto } from './hero.js?v=34';
-import { Spring } from './physics.js?v=34';
+import { CELL_Z, GRID_WIDTH, rowCount, rowOfZ, yearPhaseAtZ, zOfRow } from './layout.js?v=35';
+import { PrismField } from './prisms.js?v=35';
+import { createGround, seasonWeights } from './seasons.js?v=35';
+import { applyAtmosphere, createSharedUniforms, patchStandardMaterial } from './atmosphere.js?v=35';
+import { createSky } from './sky.js?v=35';
+import { createWeather } from './weather.js?v=35';
+import { TerrainPostFX } from './postfx.js?v=35';
+import { HeroPhoto } from './hero.js?v=35';
+import { Spring } from './physics.js?v=35';
 
 const FOV = 38;
 const PITCH = THREE.MathUtils.degToRad(50);
