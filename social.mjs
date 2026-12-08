@@ -18,6 +18,9 @@ import crypto from 'node:crypto';
 // Los hosts solo se cambian para pruebas locales contra un servidor simulado
 const IG_HOST = process.env.META_IG_HOST || 'https://graph.instagram.com';
 const IG_VERSION = process.env.META_IG_API_VERSION || 'v25.0';
+// Inicio de sesión de Facebook: Meta ya no ofrece el de Instagram a las apps nuevas
+const FB_HOST = process.env.META_FB_HOST || 'https://graph.facebook.com';
+const FB_VERSION = process.env.META_FB_API_VERSION || 'v25.0';
 const TH_HOST = process.env.META_THREADS_HOST || 'https://graph.threads.net';
 const TH_VERSION = process.env.META_THREADS_API_VERSION || 'v1.0';
 
@@ -71,7 +74,7 @@ class MetaError extends Error {
 }
 
 async function metaRequest(method, url, params, token) {
-  const body = new URLSearchParams({ ...params, access_token: token });
+  const body = new URLSearchParams(token ? { ...params, access_token: token } : params);
   const target = method === 'GET' ? `${url}?${body}` : url;
   let res;
   try {
@@ -100,6 +103,11 @@ async function metaRequest(method, url, params, token) {
     throw new MetaError(`${msg}${code ? ` (código ${code})` : ''}`, { permanent });
   }
   return data;
+}
+
+/** Caducado solo si tiene fecha: el token de página de Facebook no caduca (expiresAt null). */
+function isExpired(a, now = Date.now()) {
+  return Boolean(a?.expiresAt) && a.expiresAt <= now;
 }
 
 function emptySecrets() {
@@ -217,12 +225,42 @@ export function createSocial(opts) {
     }
   }
 
-  async function connectAccount(network, rawToken, appSecret = '') {
+  /** Instagram por Facebook: token de usuario corto + app → token de página permanente + id de Instagram. */
+  async function connectInstagramViaFacebook(token, appId, appSecret) {
+    const now = Date.now();
+    const gv = `${FB_HOST}/${FB_VERSION}`;
+    const ex = await metaRequest('GET', `${gv}/oauth/access_token`, {
+      grant_type: 'fb_exchange_token', client_id: appId, client_secret: appSecret, fb_exchange_token: token
+    }, null);
+    const userToken = ex.access_token;
+    if (!userToken) throw new MetaError('Facebook no devolvió el token de larga duración.');
+    const acc = await metaRequest('GET', `${gv}/me/accounts`, {
+      fields: 'name,access_token,instagram_business_account{id,username}', limit: '50'
+    }, userToken);
+    const pages = Array.isArray(acc.data) ? acc.data : [];
+    const page = pages.find((p) => p.instagram_business_account?.id && p.access_token);
+    if (!page) {
+      throw new MetaError('No encuentro ninguna página de Facebook con una cuenta de Instagram profesional vinculada. Vincúlalas y genera el token marcando esa página y esa cuenta.');
+    }
+    const igId = String(page.instagram_business_account.id);
+    const me = await metaRequest('GET', `${gv}/${igId}`, { fields: 'username' }, page.access_token);
+    return {
+      token: page.access_token, userId: igId, username: me.username || page.instagram_business_account.username || '',
+      accountType: 'FACEBOOK', kind: 'fb', pageName: page.name || '',
+      savedAt: now, refreshedAt: now, expiresAt: null, neverExpires: true, expiresEstimated: false, refreshError: null
+    };
+  }
+
+  async function connectAccount(network, rawToken, appSecret = '', appId = '') {
     const token = String(rawToken || '').trim();
     if (!/^[A-Za-z0-9_\-|.]{20,2048}$/.test(token)) throw new MetaError('El token no tiene un formato válido.');
     const now = Date.now();
     let account;
-    if (network === 'ig') {
+    if (network === 'ig' && appId) {
+      if (!/^\d{5,25}$/.test(appId)) throw new MetaError('El ID de la app son solo números.');
+      if (!appSecret) throw new MetaError('Falta la clave secreta de la app.');
+      account = await connectInstagramViaFacebook(token, appId, appSecret);
+    } else if (network === 'ig') {
       const me = await metaRequest('GET', `${IG_HOST}/${IG_VERSION}/me`, { fields: 'user_id,username,account_type' }, token);
       const userId = String(me.user_id || me.id || '');
       if (!userId) throw new MetaError('Instagram no devolvió el id de la cuenta.');
@@ -263,7 +301,7 @@ export function createSocial(opts) {
 
   async function refreshToken(network) {
     const acct = secrets?.[network];
-    if (!acct?.token) return;
+    if (!acct?.token || acct.neverExpires) return;
     try {
       const url = network === 'ig' ? `${IG_HOST}/refresh_access_token` : `${TH_HOST}/refresh_access_token`;
       const grant = network === 'ig' ? 'ig_refresh_token' : 'th_refresh_token';
@@ -288,7 +326,7 @@ export function createSocial(opts) {
     lastTokenCheck = now;
     for (const n of NETWORKS) {
       const a = secrets?.[n];
-      if (!a?.token || a.expiresAt <= now) continue;
+      if (!a?.token || a.neverExpires || isExpired(a, now)) continue;
       const age = now - (a.refreshedAt || a.savedAt || 0);
       const lastFail = a.refreshErrorAt || 0;
       if (age > DAY_MS + 60000 && (age > TOKEN_REFRESH_EVERY_MS || a.expiresAt - now < 20 * DAY_MS)
@@ -336,7 +374,7 @@ export function createSocial(opts) {
   /* ---------- Publicar en cada red ---------- */
 
   async function publishInstagram(acct, imageUrl, caption, onPublishing) {
-    const base = `${IG_HOST}/${IG_VERSION}`;
+    const base = acct.kind === 'fb' ? `${FB_HOST}/${FB_VERSION}` : `${IG_HOST}/${IG_VERSION}`;
     const params = { image_url: imageUrl };
     if (caption) params.caption = caption;
     const container = await metaRequest('POST', `${base}/${acct.userId}/media`, params, acct.token);
@@ -392,7 +430,7 @@ export function createSocial(opts) {
   async function publishPhoto(network, year, day, onPublishing) {
     const acct = secrets?.[network];
     if (!acct?.token) throw new MetaError(`${NETWORK_NAMES[network]} no está conectado.`, { permanent: true });
-    if (acct.expiresAt && acct.expiresAt < Date.now()) {
+    if (isExpired(acct)) {
       throw new MetaError(`El token de ${NETWORK_NAMES[network]} ha caducado. Conéctalo de nuevo en /admin.`, { permanent: true });
     }
     const photo = await getPhoto(year, day);
@@ -529,8 +567,9 @@ export function createSocial(opts) {
       expiresEstimated: Boolean(a.expiresEstimated),
       refreshedAt: a.refreshedAt,
       refreshError: a.refreshError || null,
-      expired: a.expiresAt < now,
-      expiringSoon: a.expiresAt - now < TOKEN_WARN_MS
+      neverExpires: Boolean(a.neverExpires),
+      expired: isExpired(a, now),
+      expiringSoon: !a.neverExpires && a.expiresAt - now < TOKEN_WARN_MS
     };
   }
 
@@ -599,11 +638,11 @@ export function createSocial(opts) {
     return s;
   }
 
-  async function setAccount(network, token, appSecret) {
+  async function setAccount(network, token, appSecret, appId) {
     if (!NETWORKS.includes(network)) throw new MetaError('Red desconocida.');
     await loadSecrets();
     try {
-      const a = await connectAccount(network, token, appSecret);
+      const a = await connectAccount(network, token, appSecret, appId);
       return { username: a.username };
     } catch (err) {
       throw new MetaError(scrub(err.message, [token, appSecret]));

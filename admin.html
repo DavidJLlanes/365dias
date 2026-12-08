@@ -321,7 +321,9 @@
               <button class="btn btn-ghost btn-sm" type="button" data-role="disconnect" hidden>Desconectar</button>
             </div>
             <form class="redes-token-form" data-role="form" hidden>
-              <input class="caption-input redes-input" type="password" name="token" autocomplete="off" spellcheck="false" placeholder="Token de acceso de Instagram" aria-label="Token de Instagram" />
+              <input class="caption-input redes-input" type="password" name="token" autocomplete="off" spellcheck="false" placeholder="Token de usuario (Graph API Explorer)" aria-label="Token de Instagram" />
+              <input class="caption-input redes-input" type="text" inputmode="numeric" name="appId" autocomplete="off" spellcheck="false" placeholder="ID de la app (Configuración → Básica)" aria-label="ID de la app de Instagram" />
+              <input class="caption-input redes-input" type="password" name="appSecret" autocomplete="off" spellcheck="false" placeholder="Clave secreta de la app" aria-label="Clave secreta de la app de Instagram" />
               <button class="btn btn-secondary btn-sm" type="submit">Guardar</button>
             </form>
           </div>
@@ -390,6 +392,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=14"></script>
+  <script type="module" src="/js/admin.js?v=15"></script>
 </body>
 </html>

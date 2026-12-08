@@ -1610,7 +1610,7 @@ async function handleSocialAdmin(req, res, pathname, method, reqUrl) {
     if (pathname === '/api/admin/redes/cuenta' && method === 'POST') {
       const data = readJsonBody(await readRequestBody(req, 8 * 1024));
       if (!data) return sendJson(res, 400, { error: 'Datos no válidos.' }), true;
-      await social.setAccount(String(data.network || ''), String(data.token || ''), String(data.appSecret || ''));
+      await social.setAccount(String(data.network || ''), String(data.token || ''), String(data.appSecret || ''), String(data.appId || ''));
       sendJson(res, 200, await social.getStatus());
       return true;
     }
