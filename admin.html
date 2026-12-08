@@ -68,11 +68,7 @@
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash/splash-1488x2266.png" />
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2266x1488.png" />
   <link rel="stylesheet" href="/css/admin.css?v=5" />
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
-    }
-  </script>
+  <script src="/js/sw-register.js?v=1" defer></script>
 </head>
 <body>
   <header class="admin-topbar">
@@ -327,6 +323,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=12"></script>
+  <script type="module" src="/js/admin.js?v=13"></script>
 </body>
 </html>

@@ -173,3 +173,16 @@ export function stepDayByMonths(dayIndex, monthDelta, year = GALLERY_CONFIG.year
   const resultDay = Math.round((targetDate - jan1) / 86400000) + 1;
   return Math.max(1, Math.min(GALLERY_CONFIG.totalDays, resultDay));
 }
+
+let bootCache = null;
+/** Datos que el servidor deja en la página (año, día, página) como bloque JSON no ejecutable. */
+export function readBoot() {
+  if (bootCache) return bootCache;
+  try {
+    const el = document.getElementById('boot-365');
+    bootCache = el ? JSON.parse(el.textContent || '{}') || {} : {};
+  } catch {
+    bootCache = {};
+  }
+  return bootCache;
+}
