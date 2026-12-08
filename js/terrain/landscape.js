@@ -8,20 +8,21 @@
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { CELL_Z, GRID_WIDTH, rowCount, rowOfZ, yearPhaseAtZ, zOfRow } from './layout.js?v=36';
-import { PrismField } from './prisms.js?v=36';
-import { createGround, seasonWeights } from './seasons.js?v=36';
-import { applyAtmosphere, createSharedUniforms, patchStandardMaterial } from './atmosphere.js?v=36';
-import { createSky } from './sky.js?v=36';
-import { createWeather } from './weather.js?v=36';
-import { TerrainPostFX } from './postfx.js?v=36';
-import { HeroPhoto } from './hero.js?v=36';
-import { Spring } from './physics.js?v=36';
+import { CELL_Z, GRID_WIDTH, rowCount, rowOfZ, yearPhaseAtZ, zOfRow } from './layout.js?v=38';
+import { ParcelField } from './fields.js?v=38';
+import { createGround, seasonWeights } from './seasons.js?v=38';
+import { applyAtmosphere, createSharedUniforms, patchStandardMaterial } from './atmosphere.js?v=38';
+import { createSky } from './sky.js?v=38';
+import { createWeather } from './weather.js?v=38';
+import { createTrees } from './trees.js?v=38';
+import { TerrainPostFX } from './postfx.js?v=38';
+import { HeroPhoto } from './hero.js?v=38';
+import { Spring } from './physics.js?v=38';
 
 const FOV = 38;
-const PITCH = THREE.MathUtils.degToRad(50);
+const PITCH = THREE.MathUtils.degToRad(56);
 /** Ángulo desde el que se mira la foto al salir del prisma */
-const ZOOM_PITCH = THREE.MathUtils.degToRad(58);
+const ZOOM_PITCH = THREE.MathUtils.degToRad(62);
 const now = () => performance.now() / 1000;
 
 /* Niveles de calidad: se baja de uno en uno si no se llega a 60 fps */
@@ -54,7 +55,7 @@ export class Landscape {
     // Estudio suave como entorno: reflejos de luz en aristas, resina y suelo mojado
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.32;
+    this.scene.environmentIntensity = 0.15;
     pmrem.dispose();
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400);
     this.shared = createSharedUniforms();
@@ -65,18 +66,19 @@ export class Landscape {
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera;
     sc.left = -14; sc.right = 14; sc.top = 20; sc.bottom = -20; sc.near = 1; sc.far = 90;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.02;
+    this.sun.shadow.bias = -0.0018;
+    this.sun.shadow.normalBias = 0.045;
     this.sun.shadow.radius = 4;
     this.scene.add(this.hemi, this.sun, this.sun.target);
 
     this.sky = createSky(this.shared);
     this.ground = createGround(this.rows, this.shared, patchStandardMaterial);
-    this.prisms = new PrismField(year, total, this.shared, patchStandardMaterial);
-    this.prisms.atlas.setAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
+    this.fields = new ParcelField(year, total, this.shared, patchStandardMaterial);
+    this.fields.atlas.setAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
     this.weather = createWeather(this.shared);
+    this.trees = createTrees(this.rows, this.shared, patchStandardMaterial);
     this.hero = new HeroPhoto(this.scene);
-    this.scene.add(this.sky, this.prisms.mirror, this.prisms.mesh, this.ground, this.weather.group);
+    this.scene.add(this.sky, this.fields.mesh, this.ground, this.trees.group, this.weather.group);
 
     this.post = new TerrainPostFX(this.renderer, this.scene, this.camera);
 
@@ -207,22 +209,22 @@ export class Landscape {
   /* ---------------------------------------------------------------- Días */
 
   setLight(day, value, delay = 0) {
-    this.prisms.setLight(day, value, now() + delay);
+    this.fields.setLight(day, value, now() + delay);
   }
 
   setThumb(day, image) {
-    this.prisms.setThumb(day, image);
+    this.fields.setThumb(day, image);
   }
 
   markEmpty(day, isFuture) {
-    this.prisms.markEmpty(day, isFuture);
+    this.fields.markEmpty(day, isFuture);
   }
 
   playIntro() {
     this.intro.set(1);
     this.intro.target = 0;
     const row = Math.round(rowOfZ(this.zForProgress(this.progress)));
-    this.prisms.replayRise(now(), 0.35, row);
+    this.fields.replayRise(now(), 0.35, row);
   }
 
   /* ---------------------------------------------------------------- Selección */
@@ -235,7 +237,7 @@ export class Landscape {
 
   pickDay(clientX, clientY) {
     this.ray(clientX, clientY);
-    return this.prisms.pick(this.raycaster);
+    return this.fields.pick(this.raycaster);
   }
 
   setHover(day) {
@@ -269,7 +271,7 @@ export class Landscape {
     this.glow.velocity = 6;
     this.glow.target = 0.35;
     this.pulse.velocity = 1.6;
-    this.selectedTop.copy(this.prisms.topOf(day));
+    this.selectedTop.copy(this.fields.topOf(day));
     this.hero.show(day, this.selectedTop);
   }
 
@@ -399,7 +401,7 @@ export class Landscape {
     this.shared.uWindOffset.value.x += dt * (0.01 + this.atmo.wind * 0.03);
     this.shared.uWindOffset.value.y += dt * 0.004;
 
-    this.prisms.update({
+    this.fields.update({
       focus: THREE.MathUtils.clamp(z, 0, 1),
       selected: this.selected,
       hover: this.hoverDay,
@@ -419,7 +421,7 @@ export class Landscape {
     this.weather.update(this.v3.set(look.x, 0, look.z), this.atmo, z > 0.5 ? 0.5 : 0);
 
     // Profundidad de campo: franja nítida en el centro; al acercarse, la foto entera queda nítida
-    this.post.setFocus(0.5, 0.2 + 0.18 * Math.min(1, Math.max(0, z)), 1);
+    this.post.setFocus(0.5, 0.32 + 0.18 * Math.min(1, Math.max(0, z)), 0.45);
 
     this.onAtmosphere?.(this.atmo);
 
@@ -432,10 +434,11 @@ export class Landscape {
 
   dispose() {
     this.stop();
-    this.prisms.dispose();
+    this.fields.dispose();
     this.ground.geometry.dispose();
     this.ground.material.dispose();
     this.weather.dispose();
+    this.trees.dispose();
     this.post.dispose();
     this.renderer.dispose();
   }

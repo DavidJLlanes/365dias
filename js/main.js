@@ -1,14 +1,14 @@
-import { AudioEngine } from './audio.js?v=36';
-import { Gallery3D } from './gallery3d.js?v=36';
-import { PaintingTextureManager } from './textures.js?v=36';
-import { GalleryUI } from './ui.js?v=36';
-import { CalendarView } from './calendar.js?v=37';
-import { PhotoViewer } from './viewer.js?v=36';
-import { TerrainView } from './terrain/terrain-view.js?v=36';
-import { MaquetaView } from './maqueta/maqueta-view.js?v=37';
-import { initCustomCursor } from './cursor.js?v=36';
-import { ProjectPage } from './proyecto.js?v=36';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=36';
+import { AudioEngine } from './audio.js?v=38';
+import { Gallery3D } from './gallery3d.js?v=38';
+import { PaintingTextureManager } from './textures.js?v=38';
+import { GalleryUI } from './ui.js?v=38';
+import { CalendarView } from './calendar.js?v=38';
+import { PhotoViewer } from './viewer.js?v=38';
+import { TerrainView } from './terrain/terrain-view.js?v=38';
+import { MaquetaView } from './maqueta/maqueta-view.js?v=38';
+import { initCustomCursor } from './cursor.js?v=38';
+import { ProjectPage } from './proyecto.js?v=38';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=38';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {
