@@ -1,24 +1,26 @@
 /**
  * Terreno de luz · Vista
  * Capa a pantalla completa que se abre desde el selector Sala · Mes · Año · Terreno.
- * - El scroll (nativo, con inercia en el móvil) mueve la cámara por el año.
- * - Un toque en un prisma acerca la cámara y hace flotar su foto encima.
- * - Otro toque en la foto la abre a pantalla completa (el visor de siempre, misma X).
- * Solo se animan transform y opacity en el DOM; el paisaje va en su propio WebGL.
+ * - Scroll propio con inercia y rebote elástico (dedo, rueda y teclado).
+ * - Raíl a la derecha con los meses: se toca o se arrastra para saltar por el año.
+ * - Un toque en un prisma acerca la cámara y la foto flota encima; otro toque la abre a
+ *   pantalla completa con el visor de siempre (misma X).
+ * - Con ratón: el prisma bajo el puntero se eleva y la cámara sigue al puntero (paralaje).
  */
-import { GALLERY_CONFIG, formatDayInfo } from '../config.js?v=32';
-import { Landscape } from './landscape.js?v=32';
-import { collectLight } from './light.js?v=32';
-import { cellOf, monthOfDay, rowCount } from './layout.js?v=32';
+import { GALLERY_CONFIG } from '../config.js?v=33';
+import { Landscape } from './landscape.js?v=33';
+import { collectLight } from './light.js?v=33';
+import { cellOf, monthOfDay, rowCount } from './layout.js?v=33';
+import { ScrollPhysics } from './physics.js?v=33';
 
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
 ];
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const ROW_PX = 46; // recorrido de scroll por semana
+const ROW_PX = 72; //   recorrido de scroll por semana
 const TAP_MOVE = 9;
-const TAP_MS = 600;
+const TAP_MS = 550;
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 function animate(el, keyframes, { duration, delay = 0, easing = EASE } = {}) {
@@ -37,19 +39,26 @@ function buildDom() {
   root.setAttribute('aria-label', 'Terreno de luz');
   root.setAttribute('aria-hidden', 'true');
   root.inert = true;
+  const ticks = MONTHS.map((m, i) => `<button type="button" class="tr-tick" data-month="${i}" aria-label="${m}"><i></i></button>`).join('');
   root.innerHTML = `
     <canvas class="tr-canvas" aria-hidden="true"></canvas>
-    <div class="tr-scroll"><div class="tr-track"></div></div>
+    <div class="tr-touch"></div>
+    <div class="tr-vignette" aria-hidden="true"></div>
     <header class="tr-head" aria-live="polite">
       <span class="tr-title"></span>
       <span class="tr-sub"></span>
     </header>
+    <nav class="tr-rail" aria-label="Meses">
+      <span class="tr-rail-line"></span>
+      ${ticks}
+      <span class="tr-rail-dot"></span>
+    </nav>
     <button class="dp-close-btn tr-close" type="button" aria-label="Volver al terreno">
       <span class="close-line l1"></span>
       <span class="close-line l2"></span>
     </button>
   `;
-  // Va justo antes del selector de vista para quedar por debajo de él
+  // Justo antes del selector de vista, para quedar por debajo de él
   const anchor = document.getElementById('view-switch');
   anchor.parentNode.insertBefore(root, anchor);
   return root;
@@ -67,13 +76,17 @@ export class TerrainView {
     this.state = 'closed'; // 'closed' | 'open' | 'closing'
     this.landscape = null;
     this.cancelLight = null;
+    this.scroll = new ScrollPhysics();
+    this.lastMonth = -1;
 
     this.root = buildDom();
     this.canvas = this.root.querySelector('.tr-canvas');
-    this.scroller = this.root.querySelector('.tr-scroll');
-    this.track = this.root.querySelector('.tr-track');
+    this.touch = this.root.querySelector('.tr-touch');
+    this.head = this.root.querySelector('.tr-head');
     this.title = this.root.querySelector('.tr-title');
     this.sub = this.root.querySelector('.tr-sub');
+    this.rail = this.root.querySelector('.tr-rail');
+    this.railDot = this.root.querySelector('.tr-rail-dot');
     this.closeBtn = this.root.querySelector('.tr-close');
 
     this.bind();
@@ -83,62 +96,148 @@ export class TerrainView {
     return this.state !== 'closed';
   }
 
+  zoomed() {
+    return Boolean(this.landscape?.isZoomed());
+  }
+
   /* ---------------------------------------------------------------- Eventos */
 
   bind() {
-    this.scroller.addEventListener('scroll', () => this.syncScroll(), { passive: true });
-
+    const el = this.touch;
     let down = null;
-    this.scroller.addEventListener('pointerdown', (e) => {
-      down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
-    }, { passive: true });
-    this.scroller.addEventListener('pointerup', (e) => {
-      if (!down || down.id !== e.pointerId) return;
-      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-      const quick = performance.now() - down.t < TAP_MS;
-      down = null;
-      if (moved < TAP_MOVE && quick) this.tap(e.clientX, e.clientY);
+
+    el.addEventListener('pointerdown', (e) => {
+      if (down) return;
+      el.setPointerCapture?.(e.pointerId);
+      down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, moved: false };
+      if (!this.zoomed()) this.scroll.pointerDown(e.clientY, e.timeStamp);
     });
-    this.scroller.addEventListener('pointercancel', () => { down = null; });
+    el.addEventListener('pointermove', (e) => {
+      this.pointerParallax(e);
+      if (!down) {
+        if (e.pointerType === 'mouse') this.hover(e.clientX, e.clientY);
+        return;
+      }
+      if (e.pointerId !== down.id) return;
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > TAP_MOVE) down.moved = true;
+      if (!this.zoomed()) {
+        this.scroll.pointerMove(e.clientY, e.timeStamp);
+        if (down.moved) this.landscape?.setHover(null);
+      }
+    });
+    const up = (e, cancelled) => {
+      if (!down || e.pointerId !== down.id) return;
+      const tap = !cancelled && !down.moved && performance.now() - down.t < TAP_MS;
+      down = null;
+      this.scroll.pointerUp(e.timeStamp);
+      if (tap) this.tap(e.clientX, e.clientY);
+    };
+    el.addEventListener('pointerup', (e) => up(e, false));
+    el.addEventListener('pointercancel', (e) => up(e, true));
+    el.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') {
+        this.landscape?.setHover(null);
+        this.landscape?.setPointer(0, 0);
+      }
+    });
+
+    // Rueda: amortiguada y con rebote en los extremos
+    this.root.addEventListener('wheel', (e) => {
+      if (this.state !== 'open') return;
+      e.preventDefault();
+      if (this.zoomed()) return;
+      const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? window.innerHeight : 1;
+      this.scroll.wheel(e.deltaY * unit * 1.1);
+    }, { passive: false });
+
+    // Raíl de meses: tocar para saltar, arrastrar para recorrer
+    let railDrag = null;
+    this.rail.addEventListener('pointerdown', (e) => {
+      if (this.zoomed()) return;
+      railDrag = { id: e.pointerId, moved: false, y: e.clientY };
+      this.rail.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+    });
+    this.rail.addEventListener('pointermove', (e) => {
+      if (!railDrag || e.pointerId !== railDrag.id) return;
+      if (Math.abs(e.clientY - railDrag.y) > 4) railDrag.moved = true;
+      if (railDrag.moved) this.scrubTo(e.clientY, false);
+    });
+    this.rail.addEventListener('pointerup', (e) => {
+      if (!railDrag || e.pointerId !== railDrag.id) return;
+      const moved = railDrag.moved;
+      railDrag = null;
+      if (!moved) {
+        this.audio?.playEffect('click');
+        this.scrubTo(e.clientY, true);
+      }
+    });
+    this.rail.addEventListener('pointercancel', () => { railDrag = null; });
 
     this.closeBtn.addEventListener('click', () => {
       this.audio?.playEffect('click');
       this.unfocus();
     });
 
-    // Escape: primero se aleja del día; la vista la cierra el selector
     window.addEventListener('keydown', (e) => {
-      if (this.state !== 'open' || e.code !== 'Escape' || !this.landscape?.isZoomed()) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      this.unfocus();
+      if (this.state !== 'open' || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.code === 'Escape' && this.zoomed()) {
+        // Primero se aleja del día; la vista la cierra el selector
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.unfocus();
+        return;
+      }
+      if (this.zoomed()) return;
+      const step = { ArrowDown: ROW_PX * 2, ArrowUp: -ROW_PX * 2, PageDown: ROW_PX * 8, PageUp: -ROW_PX * 8, Space: ROW_PX * 8 }[e.code];
+      if (step) {
+        e.preventDefault();
+        this.scroll.wheel(e.shiftKey && e.code === 'Space' ? -step : step);
+      }
     }, true);
 
     window.addEventListener('resize', () => {
       if (!this.landscape || this.state === 'closed') return;
       this.landscape.resize();
-      this.layoutTrack();
+      this.layoutScroll();
     });
+  }
+
+  pointerParallax(e) {
+    if (!this.landscape || e.pointerType !== 'mouse') return;
+    const nx = (e.clientX / window.innerWidth) * 2 - 1;
+    const ny = (e.clientY / window.innerHeight) * 2 - 1;
+    this.landscape.setPointer(nx, -ny);
+  }
+
+  hover(x, y) {
+    if (!this.landscape || this.zoomed()) return;
+    const day = this.landscape.pickDay(x, y);
+    const ok = day && this.canOpen(day) ? day : null;
+    this.landscape.setHover(ok);
+    this.touch.classList.toggle('is-pointing', Boolean(ok));
   }
 
   tap(x, y) {
     const ls = this.landscape;
     if (!ls) return;
-    if (ls.isZoomed()) {
+    if (this.zoomed()) {
       if (ls.hitsCard(x, y)) {
         this.audio?.playEffect('click');
+        this.landscape.renderOnce();
         this.onFullscreen?.(ls.selected);
         return;
       }
       const day = ls.pickDay(x, y);
-      if (day && day !== ls.selected && this.canOpen(day)) {
-        this.focus(day);
-      } else {
+      if (day && day !== ls.selected && this.canOpen(day)) this.focus(day);
+      else {
         this.audio?.playEffect('click');
         this.unfocus();
       }
       return;
     }
+    // Un toque mientras el año aún se desliza solo lo detiene
+    if (Math.abs(this.scroll.vel) > 220) return;
     const day = ls.pickDay(x, y);
     if (day && this.canOpen(day)) this.focus(day);
   }
@@ -151,22 +250,22 @@ export class TerrainView {
 
   focus(day) {
     this.audio?.playEffect('click');
+    this.scroll.stop();
+    this.landscape.setHover(null);
     this.landscape.focusDay(day, this.textures.getFullImageSrc(day));
     this.root.classList.add('is-zoomed');
-    const info = formatDayInfo(day, this.year);
     const date = new Date(Date.UTC(this.year, 0, day));
-    this.setHeader(`${date.getUTCDate()} ${MONTHS[date.getUTCMonth()].toLowerCase()}`, info.dayLabel, 0);
+    this.setHeader(`${date.getUTCDate()} ${MONTHS[date.getUTCMonth()].toLowerCase()}`, `Día ${day}`, 0);
   }
 
   unfocus() {
-    if (!this.landscape?.isZoomed()) return;
+    if (!this.zoomed()) return;
     this.landscape.unfocus();
     this.root.classList.remove('is-zoomed');
     this.lastMonth = -1;
-    this.updateMonth(this.landscape.lastFocusDay);
+    this.updateMonth(this.landscape.lastFocusRow);
   }
 
-  /** Rectángulo de la foto flotante (para que la pantalla completa salga y vuelva ahí). */
   getPhotoScreenRect(day) {
     if (!this.landscape || this.landscape.selected !== day) return null;
     return this.landscape.cardScreenRect();
@@ -176,16 +275,16 @@ export class TerrainView {
     this.landscape?.setPaused(paused);
   }
 
-  /* ---------------------------------------------------------------- Rótulo */
+  /* ---------------------------------------------------------------- Rótulo y raíl */
 
   setHeader(title, sub, dir) {
     if (this.title.textContent === title && this.sub.textContent === sub) return;
     this.title.textContent = title;
     this.sub.textContent = sub;
-    animate(this.root.querySelector('.tr-head'), [
-      { opacity: 0, transform: `translateY(${dir * 6}px)` },
+    animate(this.head, [
+      { opacity: 0, transform: `translateY(${dir * 8}px)` },
       { opacity: 1, transform: 'none' }
-    ], { duration: 520 });
+    ], { duration: 560 });
   }
 
   updateMonth(row) {
@@ -197,30 +296,44 @@ export class TerrainView {
     const dir = this.lastMonth < 0 ? 0 : (month > this.lastMonth ? 1 : -1);
     this.lastMonth = month;
     this.setHeader(MONTHS[month], String(this.year), dir);
+    this.rail.querySelectorAll('.tr-tick').forEach((t, i) => t.classList.toggle('is-active', i === month));
   }
 
-  /* ---------------------------------------------------------------- Scroll */
-
-  layoutTrack() {
-    this.track.style.height = `${this.scroller.clientHeight + this.rows * ROW_PX}px`;
+  layoutScroll() {
+    this.scroll.setBounds(this.rows * ROW_PX, window.innerHeight);
+    const r = this.rail.getBoundingClientRect();
+    this.railTop = r.top;
+    this.railHeight = r.height;
+    // Coloca cada mes en el raíl según la semana en que empieza
+    this.rail.querySelectorAll('.tr-tick').forEach((tick, m) => {
+      const day = Math.round((Date.UTC(this.year, m, 1) - Date.UTC(this.year, 0, 1)) / 86400000) + 1;
+      const p = Math.min(1, Math.max(0, this.landscape.progressForRow(cellOf(this.year, day).row)));
+      tick.style.top = `${(p * 100).toFixed(3)}%`;
+    });
   }
 
-  syncScroll() {
-    if (!this.landscape) return;
-    const max = this.scroller.scrollHeight - this.scroller.clientHeight;
-    this.landscape.setProgress(max > 0 ? this.scroller.scrollTop / max : 0);
+  scrubTo(clientY, animate) {
+    const r = this.rail.getBoundingClientRect();
+    let p = (clientY - r.top) / r.height;
+    p = Math.min(1, Math.max(0, p));
+    if (animate) {
+      // Al tocar cerca de un mes, va a su principio
+      const ticks = [...this.rail.querySelectorAll('.tr-tick')];
+      const near = ticks.map((t) => parseFloat(t.style.top) / 100).reduce((best, v) => (Math.abs(v - p) < Math.abs(best - p) ? v : best), p);
+      if (Math.abs(near - p) < 0.04) p = near;
+    }
+    this.scroll.scrollTo(p * this.scroll.max, { animate });
+    if (!animate) this.landscape.setScroll(p, 0);
   }
 
-  scrollToDay(day) {
-    const ls = this.landscape;
-    const row = cellOf(this.year, day).row;
-    const start = ls.zForProgress(0);
-    const end = ls.zForProgress(1);
-    const p = Math.min(1, Math.max(0, (-row - start) / (end - start)));
-    const max = this.scroller.scrollHeight - this.scroller.clientHeight;
-    this.scroller.scrollTop = p * max;
-    ls.setProgress(p);
-    ls.focusZ = ls.zForProgress(p);
+  /** Avanza la física una vez por fotograma (lo llama el bucle del paisaje). */
+  stepPhysics(dt) {
+    const pos = this.scroll.step(dt);
+    const p = this.scroll.max > 0 ? pos / this.scroll.max : 0;
+    this.landscape.setScroll(p, this.scroll.vel / ROW_PX);
+    // Punto del raíl (solo transform: va en el compositor)
+    const clamped = Math.min(1, Math.max(0, p));
+    this.railDot.style.transform = `translate(-50%, ${(clamped * (this.railHeight || 0)).toFixed(2)}px)`;
   }
 
   /* ---------------------------------------------------------------- Luz */
@@ -260,7 +373,8 @@ export class TerrainView {
     this.total = total;
     this.rows = rowCount(year);
     this.landscape = new Landscape(this.canvas, { year, total });
-    this.landscape.onFocusDay = (row) => this.updateMonth(row);
+    this.landscape.onFocusRow = (row) => this.updateMonth(row);
+    this.landscape.onBeforeStep = (dt) => this.stepPhysics(dt);
   }
 
   open() {
@@ -273,24 +387,37 @@ export class TerrainView {
     this.root.setAttribute('aria-hidden', 'false');
 
     this.ensureLandscape();
-    this.landscape.resize();
-    this.layoutTrack();
-    this.landscape.zoom = { value: 0, from: 0, to: 0, t0: 0 };
-    this.landscape.selected = null;
-    this.landscape.card.visible = false;
+    const ls = this.landscape;
+    ls.resize();
+    this.layoutScroll();
+    ls.unfocus();
+    ls.zoom.set(0);
+    ls.selected = null;
+    ls.card.visible = false;
     this.lastMonth = -1;
     this.loadLight();
-    this.scrollToDay(Math.max(1, Math.min(this.total, this.getActiveDay() || 1)));
-    this.landscape.playIntro();
-    this.landscape.setPaused(false);
-    this.landscape.start();
+
+    // Empieza en el día que se estaba viendo en la sala
+    const day = Math.max(1, Math.min(this.total, this.getActiveDay() || 1));
+    const p = Math.min(1, Math.max(0, ls.progressForRow(cellOf(this.year, day).row)));
+    this.scroll.scrollTo(p * this.scroll.max, { animate: false });
+    ls.jumpTo(p);
+    ls.playIntro();
+    ls.setPaused(false);
+    ls.start();
 
     this.fade?.cancel();
-    this.fade = animate(this.root, [{ opacity: 0 }, { opacity: 1 }], { duration: 640 });
-    animate(this.root.querySelector('.tr-head'), [
+    this.fade = animate(this.root, [{ opacity: 0 }, { opacity: 1 }], { duration: 700 });
+    animate(this.head, [
       { opacity: 0, transform: 'translateY(10px)' },
       { opacity: 1, transform: 'none' }
-    ], { duration: 900, delay: 350 });
+    ], { duration: 1000, delay: 500 });
+    // Al terminar se suelta la animación para que el CSS pueda ocultar el raíl al acercarse
+    const railIn = animate(this.rail, [
+      { opacity: 0, transform: 'translate(8px, -50%)' },
+      { opacity: 1, transform: 'translate(0, -50%)' }
+    ], { duration: 900, delay: 900 });
+    railIn?.finished.then(() => railIn.cancel()).catch(() => {});
     this.fade?.finished.then(() => {
       if (this.state === 'open') this.onCovered?.();
     }).catch(() => {});

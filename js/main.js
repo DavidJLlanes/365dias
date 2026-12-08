@@ -1,13 +1,13 @@
-import { AudioEngine } from './audio.js?v=32';
-import { Gallery3D } from './gallery3d.js?v=32';
-import { PaintingTextureManager } from './textures.js?v=32';
-import { GalleryUI } from './ui.js?v=32';
-import { CalendarView } from './calendar.js?v=32';
-import { PhotoViewer } from './viewer.js?v=32';
-import { TerrainView } from './terrain/terrain-view.js?v=32';
-import { initCustomCursor } from './cursor.js?v=32';
-import { ProjectPage } from './proyecto.js?v=32';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=32';
+import { AudioEngine } from './audio.js?v=33';
+import { Gallery3D } from './gallery3d.js?v=33';
+import { PaintingTextureManager } from './textures.js?v=33';
+import { GalleryUI } from './ui.js?v=33';
+import { CalendarView } from './calendar.js?v=33';
+import { PhotoViewer } from './viewer.js?v=33';
+import { TerrainView } from './terrain/terrain-view.js?v=33';
+import { initCustomCursor } from './cursor.js?v=33';
+import { ProjectPage } from './proyecto.js?v=33';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=33';
 
 /** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
 function readRoute() {

@@ -32,32 +32,27 @@
   touch-action: none;
 }
 
-/* Capa de scroll: invisible, a pantalla completa, sin barra */
-#terrain .tr-scroll {
+/* Capa que recoge el dedo, la rueda y el ratón (el scroll es propio, con inercia y rebote) */
+#terrain .tr-touch {
   position: absolute;
   inset: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  touch-action: pan-y;
+  touch-action: none;
   -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#terrain .tr-touch.is-pointing {
   cursor: pointer;
 }
 
-#terrain .tr-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-#terrain .tr-track {
-  width: 1px;
-}
-
-/* Acercado a un día: el año se queda quieto */
-#terrain.is-zoomed .tr-scroll {
-  overflow-y: hidden;
-  touch-action: none;
+/* Viñeta suave: centra la mirada sin oscurecer el paisaje */
+#terrain .tr-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 120% 90% at 50% 52%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.42) 100%);
 }
 
 /* Velos arriba y abajo para que el rótulo y el selector se lean sobre el paisaje */
@@ -153,5 +148,84 @@ body.terrain-open #audio-toggle {
 @media (prefers-reduced-motion: reduce) {
   #terrain .tr-close {
     transition: none;
+  }
+}
+
+/* ---------- Raíl de meses (derecha) ---------- */
+
+#terrain .tr-rail {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  z-index: 2;
+  width: 28px;
+  height: min(46vh, 340px);
+  transform: translateY(-50%);
+  touch-action: none;
+  transition: opacity 0.6s var(--tr-ease);
+}
+
+#terrain.is-zoomed .tr-rail {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#terrain .tr-rail-line {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+#terrain .tr-tick {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 18px;
+  margin-top: -9px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#terrain .tr-tick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.45);
+  transform: translate(-50%, -50%);
+  transition: width 0.5s var(--tr-ease), background-color 0.5s var(--tr-ease);
+}
+
+#terrain .tr-tick.is-active i,
+#terrain .tr-tick:hover i {
+  width: 13px;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+#terrain .tr-rail-dot {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.7);
+  transform: translate(-50%, 0);
+  will-change: transform;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  #terrain .tr-rail {
+    right: 4px;
   }
 }

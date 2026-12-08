@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=32';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=32';
-import { createGallerySpotlights } from './spotlights.js?v=32';
-import { createGalleryCeiling } from './ceiling.js?v=32';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=32';
-import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=32';
-import { PostFX, postFxEnabled } from './postfx.js?v=32';
+import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=33';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=33';
+import { createGallerySpotlights } from './spotlights.js?v=33';
+import { createGalleryCeiling } from './ceiling.js?v=33';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=33';
+import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=33';
+import { PostFX, postFxEnabled } from './postfx.js?v=33';
 
 const TWO_PI = Math.PI * 2;
 
