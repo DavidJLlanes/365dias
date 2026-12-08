@@ -1,16 +1,16 @@
-import { AudioEngine } from './audio.js?v=41';
-import { Gallery3D } from './gallery3d.js?v=41';
-import { PaintingTextureManager } from './textures.js?v=41';
-import { GalleryUI } from './ui.js?v=41';
-import { CalendarView } from './calendar.js?v=41';
-import { PhotoViewer } from './viewer.js?v=41';
-import { initCustomCursor } from './cursor.js?v=41';
-import { ProjectPage } from './proyecto.js?v=41';
-import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear } from './config.js?v=41';
+import { AudioEngine } from './audio.js?v=42';
+import { Gallery3D } from './gallery3d.js?v=42';
+import { PaintingTextureManager } from './textures.js?v=42';
+import { GalleryUI } from './ui.js?v=42';
+import { CalendarView } from './calendar.js?v=42';
+import { PhotoViewer } from './viewer.js?v=42';
+import { initCustomCursor } from './cursor.js?v=42';
+import { ProjectPage } from './proyecto.js?v=42';
+import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear, readBoot } from './config.js?v=42';
 
-/** Año y día pedidos: los da el servidor en window.__365__ o se leen de la ruta /AAAA/N. */
+/** Año y día pedidos: los da el servidor en el bloque #boot-365 o se leen de la ruta /AAAA/N. */
 function readRoute() {
-  const boot = window.__365__ || {};
+  const boot = readBoot();
   const m = window.location.pathname.match(/^\/(\d{4})(?:\/(\d{1,3}))?\/?$/);
   const year = Number(boot.year) || (m ? Number(m[1]) : GALLERY_CONFIG.year);
   const day = boot.day ? Number(boot.day) : (m && m[2] ? Number(m[2]) : null);

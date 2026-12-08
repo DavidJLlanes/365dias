@@ -2,6 +2,8 @@
  * El Proyecto (/proyecto) y la información legal de 365Fotos.es.
  * La página se abre sobre la portada con un fundido; el modal legal, encima de ella.
  */
+import { readBoot } from './config.js?v=42';
+
 const PATH = '/proyecto';
 const OPEN_MS = 1100;
 const CLOSE_MS = 900;
@@ -33,7 +35,7 @@ export class ProjectPage {
       if (this.isOpen) this.fit();
     });
 
-    const boot = window.__365__ || {};
+    const boot = readBoot();
     if (boot.page === 'proyecto' || window.location.pathname.replace(/\/+$/, '') === PATH) {
       this.open({ fromRoute: true });
     }

@@ -87,26 +87,22 @@
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2266x1488.png" />
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/cormorant-garamond-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/css/styles.css?v=41" />
-  <link rel="stylesheet" href="/css/calendar.css?v=41" />
-  <link rel="stylesheet" href="/css/viewer.css?v=41" />
-  <link rel="stylesheet" href="/css/premium.css?v=41" />
-  <link rel="stylesheet" href="/css/proyecto.css?v=41" />
+  <link rel="stylesheet" href="/css/styles.css?v=42" />
+  <link rel="stylesheet" href="/css/calendar.css?v=42" />
+  <link rel="stylesheet" href="/css/viewer.css?v=42" />
+  <link rel="stylesheet" href="/css/premium.css?v=42" />
+  <link rel="stylesheet" href="/css/proyecto.css?v=42" />
 
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/",
-        "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/+esm"
+        "three": "/js/vendor/three-0.171.0/build/three.module.min.js",
+        "three/addons/": "/js/vendor/three-0.171.0/addons/",
+        "gsap": "/js/vendor/gsap-3.12.5/index.js"
       }
     }
   </script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
-    }
-  </script>
+  <script src="/js/sw-register.js?v=1" defer></script>
 </head>
 <body>
   <noscript><p class="noscript">Esta galería necesita JavaScript. <a href="/archivo">Ver el archivo de fotos</a>.</p></noscript>
@@ -425,6 +421,6 @@
     <div class="cursor-dot"><i></i></div>
   </div>
 
-  <script type="module" src="/js/main.js?v=41"></script>
+  <script type="module" src="/js/main.js?v=42"></script>
 </body>
 </html>

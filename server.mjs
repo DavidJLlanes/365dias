@@ -493,11 +493,83 @@ function isCrossSiteWrite(req) {
   }
 }
 
+/* --------------------------------------------------------------------------
+   Content-Security-Policy: solo se ejecuta código servido por este dominio.
+   Los pocos bloques en línea de las plantillas (importmap, aviso file://, estilo de
+   offline.html) se permiten por su hash SHA-256, calculado aquí a partir de los propios
+   archivos: si cambian con un git pull, el hash se recalcula sin reiniciar.
+   -------------------------------------------------------------------------- */
+const CSP_FILES = ['index.html', 'admin.html', 'offline.html'].map((f) => path.join(ROOT_DIR, f));
+const cspInline = { checkedAt: 0, mtimes: '', scripts: [], styles: [] };
+
+function sha256Source(text) {
+  return `'sha256-${crypto.createHash('sha256').update(text, 'utf8').digest('base64')}'`;
+}
+
+/** Hashes de los <script> ejecutables y <style> en línea de las plantillas (sin el bloque SEO). */
+function collectInlineHashes(html, scripts, styles) {
+  const clean = html.replace(/<!--SEO:START-->[\s\S]*?<!--SEO:END-->/, '');
+  for (const m of clean.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attrs = m[1];
+    if (/\bsrc\s*=/i.test(attrs)) continue;
+    const type = (attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/i) || [])[1];
+    // Los bloques de datos (JSON, JSON-LD) no se ejecutan y la CSP no los mira
+    if (type && /json/i.test(type)) continue;
+    scripts.add(sha256Source(m[2]));
+  }
+  for (const m of clean.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) styles.add(sha256Source(m[1]));
+}
+
+async function refreshCspInline() {
+  const now = Date.now();
+  if (now - cspInline.checkedAt < 2000) return;
+  cspInline.checkedAt = now;
+  const stats = await Promise.all(CSP_FILES.map((f) => fsp.stat(f).then((s) => s.mtimeMs).catch(() => 0)));
+  const mtimes = stats.join('|');
+  if (mtimes === cspInline.mtimes) return;
+  const scripts = new Set();
+  const styles = new Set();
+  for (const f of CSP_FILES) {
+    const html = await fsp.readFile(f, 'utf8').catch(() => '');
+    collectInlineHashes(html, scripts, styles);
+  }
+  cspInline.mtimes = mtimes;
+  cspInline.scripts = [...scripts];
+  cspInline.styles = [...styles];
+}
+
+function buildCsp(isHttps, isAdminPage = false) {
+  // wasm-unsafe-eval: el codificador WebP en WebAssembly del panel (no permite eval de JS).
+  // Solo en /admin (tras contraseña) se añade unsafe-eval: heic2any genera funciones con
+  // new Function() dentro de su worker y sin ello las fotos HEIC del iPhone no se leen.
+  const evalSource = isAdminPage ? "'wasm-unsafe-eval' 'unsafe-eval'" : "'wasm-unsafe-eval'";
+  const directives = [
+    "default-src 'self'",
+    `script-src 'self' ${evalSource} ${cspInline.scripts.join(' ')}`.trim(),
+    `style-src 'self' ${cspInline.styles.join(' ')}`.trim(),
+    // data:/blob: para miniaturas, vistas previas y texturas generadas en el navegador
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "font-src 'self'",
+    "connect-src 'self' data: blob:",
+    // heic2any convierte en un worker creado desde un blob:
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'"
+  ];
+  if (isHttps) directives.push('upgrade-insecure-requests');
+  return directives.join('; ');
+}
+
 function setSecurityHeaders(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', buildCsp(req.headers['x-forwarded-proto'] === 'https'));
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   if (req.headers['x-forwarded-proto'] === 'https') {
@@ -1184,7 +1256,8 @@ async function buildPageMeta(year, day, page = null) {
     `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
     `<meta name="twitter:image:alt" content="${escapeHtml(imageAlt)}" />`,
     `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`,
-    `<script>window.__365__ = ${JSON.stringify(boot).replace(/</g, '\\u003c')};</script>`
+    // Bloque de datos (no ejecutable): la CSP no admite scripts en línea generados por petición
+    `<script type="application/json" id="boot-365">${JSON.stringify(boot).replace(/</g, '\\u003c')}</script>`
   ];
   return tags.join('\n  ');
 }
@@ -1359,6 +1432,9 @@ function isPublicPath(relPath) {
   return PUBLIC_DIRS.includes(parts[0]);
 }
 
+// Librerías copiadas con la versión en la carpeta (js/vendor/three-0.171.0/...): no cambian nunca
+const VERSIONED_VENDOR_RE = /[\\/]js[\\/]vendor[\\/][a-z0-9]+-\d+\.\d+\.\d+[\\/]/i;
+
 const ADMIN_IMAGE_RE = /^images\/(?:\d{4}\/)?(?:thumbs\/|og\/)?\d{4}\.(?:webp|jpe?g|png)$/;
 
 /** Ruta de una foto para el panel: las programadas van por la API (con contraseña). */
@@ -1407,7 +1483,9 @@ async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false,
     // Lo que lleva ?v= cambia de URL al cambiar, así que puede guardarse mucho tiempo
     const cache = cacheOverride || (isNoStore
       ? 'no-store'
-      : (hasVersion || ext === '.woff2' ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'));
+      : (hasVersion || ext === '.woff2' || VERSIONED_VENDOR_RE.test(normalizedTarget)
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=3600'));
 
     res.writeHead(200, {
       'Content-Type': contentType,
@@ -1446,6 +1524,11 @@ function notFound(res) {
    -------------------------------------------------------------------------- */
 
 const server = http.createServer(async (req, res) => {
+  try {
+    await refreshCspInline();
+  } catch {
+    // Sin hashes nuevos se sigue con los últimos calculados
+  }
   setSecurityHeaders(req, res);
   try {
     const reqUrl = new URL(req.url || '/', 'http://localhost');
@@ -1472,6 +1555,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/admin' && (method === 'GET' || method === 'HEAD')) {
+      res.setHeader('Content-Security-Policy', buildCsp(req.headers['x-forwarded-proto'] === 'https', true));
       await serveStaticFile(res, path.join(ROOT_DIR, 'admin.html'), method);
       return;
     }
