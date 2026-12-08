@@ -141,7 +141,7 @@
                 <div class="drop-prompt">
                   <div class="drop-icon" aria-hidden="true">+</div>
                   <p id="drop-title" class="drop-title">Arrastra una foto aquí</p>
-                  <p class="drop-sub">o pega con Ctrl+V · relación exacta 2.0 : 2.86</p>
+                  <p class="drop-sub">o pega con Ctrl+V · JPG, PNG, HEIC, WebP…</p>
                   <div class="drop-actions">
                     <button id="choose-file-btn" class="btn btn-primary" type="button">Seleccionar foto</button>
                     <button id="edit-existing-btn" class="btn btn-secondary" type="button" hidden>Recortar foto actual</button>
@@ -150,7 +150,7 @@
               </div>
             </div>
           </div>
-          <input id="photo-file-input" type="file" accept="image/*" hidden />
+          <input id="photo-file-input" type="file" accept="image/*,.heic,.heif" hidden />
         </div>
 
         <!-- Columna derecha: controles de encuadre, vista previa y subida -->
@@ -291,7 +291,7 @@
             <button id="proyecto-photo-btn" class="btn btn-secondary btn-sm" type="button">Subir retrato</button>
             <button id="proyecto-photo-del" class="btn btn-ghost btn-sm" type="button" hidden>Quitar</button>
           </div>
-          <input id="proyecto-photo-input" type="file" accept="image/*" hidden />
+          <input id="proyecto-photo-input" type="file" accept="image/*,.heic,.heif" hidden />
         </div>
         <div class="proyecto-text">
           <textarea id="proyecto-text-input" class="caption-input proyecto-text-input" rows="10" maxlength="4000" aria-label="Texto de El Proyecto"></textarea>
@@ -324,6 +324,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=5"></script>
+  <script type="module" src="/js/admin.js?v=6"></script>
 </body>
 </html>
