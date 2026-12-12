@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Admin — 365Fotos.es</title>
+  <meta name="theme-color" content="#09090b" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="manifest" href="/admin.webmanifest" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="365 Panel" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="application-name" content="365 Panel" />
+  <style>
+    @font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2"); }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #09090b; color: #f4f4f6; font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; padding: 24px; }
+    form { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 14px; }
+    h1 { margin: 0 0 6px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+    h1 span { color: rgba(244, 244, 246, 0.4); font-weight: 400; }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: rgba(244, 244, 246, 0.62); }
+    input { font: inherit; font-size: 16px; color: #f4f4f6; background: #121216; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 12px; padding: 12px 14px; }
+    input:focus { outline: 2px solid #d6b66f; outline-offset: 1px; }
+    button { font: inherit; font-size: 16px; font-weight: 600; color: #0b0b0d; background: #fff; border: 0; border-radius: 12px; padding: 13px 14px; margin-top: 4px; cursor: pointer; }
+    .error { margin: 0; color: #ff6b6b; font-size: 14px; }
+    .note { margin: 4px 0 0; color: rgba(244, 244, 246, 0.4); font-size: 12px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <form method="post" action="/admin/login">
+    <h1>365Fotos<span>.es</span> · Panel</h1>
+    <p class="error" role="alert" hidden>Contraseña incorrecta.</p>
+    <label>Usuario
+      <input type="text" name="username" value="admin" autocomplete="username" autocapitalize="none" spellcheck="false" />
+    </label>
+    <label>Contraseña
+      <input type="password" name="password" autocomplete="current-password" required autofocus />
+    </label>
+    <button type="submit">Entrar</button>
+    <p class="note">Este dispositivo recordará la sesión durante un año.</p>
+  </form>
+</body>
+</html>
