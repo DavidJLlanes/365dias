@@ -499,7 +499,7 @@ function isCrossSiteWrite(req) {
    offline.html) se permiten por su hash SHA-256, calculado aquí a partir de los propios
    archivos: si cambian con un git pull, el hash se recalcula sin reiniciar.
    -------------------------------------------------------------------------- */
-const CSP_FILES = ['index.html', 'admin.html', 'offline.html'].map((f) => path.join(ROOT_DIR, f));
+const CSP_FILES = ['index.html', 'admin.html', 'admin-login.html', 'offline.html'].map((f) => path.join(ROOT_DIR, f));
 const cspInline = { checkedAt: 0, mtimes: '', scripts: [], styles: [] };
 
 function sha256Source(text) {
@@ -577,7 +577,105 @@ function setSecurityHeaders(req, res) {
   }
 }
 
-function checkAdminAuth(req, res) {
+/* Sesión del panel: tras entrar con la contraseña, el servidor deja una cookie firmada que dura
+   un año. Así la app de la pantalla de inicio del iPhone (que no guarda la autenticación HTTP
+   Basic entre aperturas) solo pide la contraseña la primera vez. La firma depende de
+   ADMIN_PASSWORD: si cambias la contraseña, todas las sesiones abiertas caducan. */
+const SESSION_COOKIE = 'admin_session';
+const SESSION_MAX_AGE_S = 365 * 24 * 60 * 60;
+
+function sessionKey() {
+  return crypto.createHash('sha256').update(`365fotos-admin-session:${ADMIN_PASSWORD}`, 'utf8').digest();
+}
+
+function signSession(exp) {
+  return crypto.createHmac('sha256', sessionKey()).update(`v1.${exp}`).digest('base64url');
+}
+
+function createSessionToken() {
+  const exp = Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_S;
+  return `v1.${exp}.${signSession(exp)}`;
+}
+
+function readCookie(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const eq = part.indexOf('=');
+    if (eq > 0 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
+  }
+  return '';
+}
+
+function hasValidSession(req) {
+  const m = /^v1\.(\d{1,12})\.([A-Za-z0-9_-]{43})$/.exec(readCookie(req, SESSION_COOKIE));
+  if (!m) return false;
+  const exp = Number(m[1]);
+  if (exp * 1000 < Date.now()) return false;
+  const expected = Buffer.from(signSession(exp));
+  const given = Buffer.from(m[2]);
+  return expected.length === given.length && crypto.timingSafeEqual(expected, given);
+}
+
+function sessionCookie(req, value, maxAge) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? '; Secure' : '';
+  return `${SESSION_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`;
+}
+
+function markTrusted(ip) {
+  authFails.delete(ip);
+  if (trustedIps.size < 50 || trustedIps.has(ip)) trustedIps.set(ip, Date.now());
+}
+
+async function serveLoginPage(req, res, { status = 200, error = false } = {}) {
+  let html = await fsp.readFile(path.join(ROOT_DIR, 'admin-login.html'), 'utf8');
+  if (error) html = html.replace('<p class="error" role="alert" hidden>', '<p class="error" role="alert">');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  sendText(res, status, req.method === 'HEAD' ? '' : html, 'text/html; charset=utf-8');
+}
+
+/** POST /admin/login: comprueba la contraseña del formulario y deja la cookie de sesión. */
+async function handleAdminLogin(req, res) {
+  if (ADMIN_LOCKED || !ADMIN_PASSWORD) {
+    res.writeHead(303, { Location: '/admin' });
+    res.end();
+    return;
+  }
+  if (isCrossSiteWrite(req)) {
+    sendText(res, 403, 'Petición rechazada: origen no permitido.');
+    return;
+  }
+  const ip = clientIp(req);
+  if (authBlocked(ip)) {
+    res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': String(AUTH_WINDOW_MS / 1000) });
+    res.end('Demasiados intentos. Prueba de nuevo en unos minutos.');
+    return;
+  }
+  const body = await readRequestBody(req, 8 * 1024);
+  const pass = new URLSearchParams(body.toString('utf8')).get('password') || '';
+  if (!safeEqual(pass, ADMIN_PASSWORD)) {
+    noteAuthFail(ip);
+    await serveLoginPage(req, res, { status: 401, error: true });
+    return;
+  }
+  markTrusted(ip);
+  res.writeHead(303, {
+    Location: '/admin',
+    'Set-Cookie': sessionCookie(req, createSessionToken(), SESSION_MAX_AGE_S),
+    'Cache-Control': 'no-store'
+  });
+  res.end();
+}
+
+/** POST /admin/logout: borra la cookie de este dispositivo. */
+function handleAdminLogout(req, res) {
+  if (isCrossSiteWrite(req)) {
+    sendText(res, 403, 'Petición rechazada: origen no permitido.');
+    return;
+  }
+  res.writeHead(303, { Location: '/admin', 'Set-Cookie': sessionCookie(req, '', 0), 'Cache-Control': 'no-store' });
+  res.end();
+}
+
+async function checkAdminAuth(req, res, isPage = false) {
   if (ADMIN_LOCKED) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Panel desactivado: define ADMIN_PASSWORD para usar /admin fuera de local.');
@@ -588,29 +686,30 @@ function checkAdminAuth(req, res) {
     return false;
   }
   if (!ADMIN_PASSWORD) return true;
+  if (hasValidSession(req)) return true;
   const ip = clientIp(req);
   if (authBlocked(ip)) {
     res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': String(AUTH_WINDOW_MS / 1000) });
     res.end('Demasiados intentos. Prueba de nuevo en unos minutos.');
     return false;
   }
+  // HTTP Basic se sigue aceptando (curl, scripts), pero ya no se pide: el navegador ve el formulario
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Basic ')) {
     const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf8');
     const sepIndex = decoded.indexOf(':');
     const pass = sepIndex >= 0 ? decoded.slice(sepIndex + 1) : '';
     if (safeEqual(pass, ADMIN_PASSWORD)) {
-      authFails.delete(ip);
-      if (trustedIps.size < 50 || trustedIps.has(ip)) trustedIps.set(ip, Date.now());
+      markTrusted(ip);
       return true;
     }
     noteAuthFail(ip);
   }
-  res.writeHead(401, {
-    'WWW-Authenticate': `Basic realm="${SITE_NAME} Admin"`,
-    'Content-Type': 'text/plain; charset=utf-8'
-  });
-  res.end('Autenticación requerida para acceder a /admin.');
+  if (isPage && (req.method === 'GET' || req.method === 'HEAD')) {
+    await serveLoginPage(req, res);
+    return false;
+  }
+  sendText(res, 401, 'Sesión caducada: vuelve a abrir el panel e introduce la contraseña.');
   return false;
 }
 
@@ -1544,7 +1643,16 @@ const server = http.createServer(async (req, res) => {
     // Rutas protegidas bajo /admin y /api/admin
     if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin.html' || pathname.startsWith('/api/admin')) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      if (!checkAdminAuth(req, res)) return;
+      if (!(await checkAdminAuth(req, res, !pathname.startsWith('/api/')))) return;
+    }
+
+    if (pathname === '/admin/login' && method === 'POST') {
+      await handleAdminLogin(req, res);
+      return;
+    }
+    if (pathname === '/admin/logout' && method === 'POST') {
+      handleAdminLogout(req, res);
+      return;
     }
     if (pathname.startsWith('/api/')) res.setHeader('X-Robots-Tag', 'noindex');
 

@@ -20,7 +20,7 @@ async function readJson(res) {
     return text ? JSON.parse(text) : {};
   } catch {
     if (res.status === 413) return { error: 'El archivo supera el tamaño que admite el servidor.' };
-    if (res.status === 401 || res.status === 403) return { error: 'Sesión no válida: recarga el panel e introduce la contraseña.' };
+    if (res.status === 401 || res.status === 403) return { error: 'Sesión caducada: cierra y vuelve a abrir el panel para entrar de nuevo.' };
     if (res.status === 429) return { error: 'Demasiados intentos. Espera unos minutos.' };
     if (res.status >= 500) return { error: `El servidor no responde ahora mismo (error ${res.status}). Prueba en un momento.` };
     return { error: `Respuesta inesperada del servidor (${res.status}).` };
