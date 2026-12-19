@@ -92,10 +92,10 @@
   <link rel="stylesheet" href="/css/viewer.css?v=46" />
   <link rel="stylesheet" href="/css/premium.css?v=43" />
   <link rel="stylesheet" href="/css/tour.css?v=45" />
-  <link rel="stylesheet" href="/css/proyecto.css?v=43" />
+  <link rel="stylesheet" href="/css/proyecto.css?v=49" />
 
   <link rel="stylesheet" href="/css/gallery2d.css?v=47" />
-  <link rel="stylesheet" href="/css/visits.css?v=48" />
+  <link rel="stylesheet" href="/css/visits.css?v=49" />
   <script type="importmap">
     {
       "imports": {
@@ -157,32 +157,45 @@
       <nav id="intro-years" class="intro-years" aria-label="Años" hidden></nav>
     </div>
     <button id="visit-end" hidden>Ver el final del año</button>
-    <a id="intro-project-link" class="intro-project-link" href="/proyecto">El Proyecto</a>
+    <nav class="intro-links" aria-label="Información y visita">
+      <a id="intro-project-link" class="intro-project-link" href="/proyecto">El Proyecto</a>
+      <button id="visit-open" class="intro-project-link" hidden aria-haspopup="dialog" aria-controls="visit-dialog">Mi visita</button>
+    </nav>
   </section>
 
-  <button id="visit-open" hidden aria-haspopup="dialog">Mi visita</button>
-  <dialog id="visit-dialog" class="fotos-dialog" aria-labelledby="visit-title">
-    <button id="visit-close" class="fd-close" aria-label="Cerrar">×</button>
-    <small id="visit-year"></small>
-    <h2 id="visit-title">Mi visita</h2>
-    <div class="visit-list">
-      <button id="visit-finale" class="fd-primary" hidden>Ver el final del año</button>
-      <button id="visit-resume" hidden>Continuar visita</button>
-      <button id="visit-random">Sorpréndeme</button>
-      <div class="visit-pair"><button id="visit-new">Novedades</button><button id="visit-favorites">Favoritos</button></div>
-      <p id="visit-list-title"></p>
-      <div id="visit-photos"></div>
-      <form id="visit-birthday">
-        <label for="visit-day">Mi cumpleaños</label>
-        <div><input id="visit-day" type="number" inputmode="numeric" min="1" max="31" placeholder="Día" required>
-        <select id="visit-month" aria-label="Mes"></select><button>Ver foto</button></div>
-        <p id="visit-notice" role="status"></p>
-      </form>
-      <button id="visit-alerts">Activar avisos</button>
-      <p id="visit-alert-status" role="status">Un aviso cuando se publique una fotografía. Puedes desactivarlo aquí.</p>
-      <a href="/js/365Fotos.js" download="365Fotos.js">Widget para iPhone · Scriptable ↓</a>
-      <p>Abre el archivo en Scriptable y selecciona 365Fotos al editar el widget.</p>
+  <button id="visit-hud" class="intro-project-link" hidden aria-haspopup="dialog" aria-controls="visit-dialog">Mi visita</button>
+  <dialog id="visit-dialog" class="pj" aria-labelledby="visit-title">
+    <div class="pj-scroll">
+      <article class="pj-inner">
+        <p id="visit-year" class="pj-eyebrow pj-reveal"></p>
+        <h2 id="visit-title" class="pj-name pj-reveal">Mi visita</h2>
+        <span class="pj-rule pj-reveal" aria-hidden="true"></span>
+        <div class="visit-list pj-text pj-reveal">
+          <button id="visit-finale" class="fd-primary" hidden>Ver el final del año</button>
+          <button id="visit-resume" hidden>Continuar visita</button>
+          <button id="visit-random">Sorpréndeme</button>
+          <div class="visit-pair"><button id="visit-new">Novedades</button><button id="visit-favorites">Favoritos</button></div>
+          <p id="visit-list-title"></p>
+          <div id="visit-photos"></div>
+          <form id="visit-birthday">
+            <label for="visit-day">Mi cumpleaños</label>
+            <div><input id="visit-day" type="number" inputmode="numeric" min="1" max="31" placeholder="Día" required>
+            <select id="visit-month" aria-label="Mes"></select><button>Ver foto</button></div>
+            <p id="visit-notice" role="status"></p>
+          </form>
+          <button id="visit-alerts">Activar avisos</button>
+          <p id="visit-alert-status" role="status">Un aviso cuando se publique una fotografía. Puedes desactivarlo aquí.</p>
+        </div>
+      </article>
+      <footer class="pj-foot pj-reveal">
+        <a class="pj-legal-link" href="/js/365Fotos.js" download="365Fotos.js">Widget para iPhone · Scriptable ↓</a>
+        <p>Abre el archivo en Scriptable y selecciona 365Fotos al editar el widget.</p>
+      </footer>
     </div>
+    <button id="visit-close" class="pj-close" type="button" aria-label="Cerrar Mi visita" autofocus>
+      <span class="pj-close-line"></span>
+      <span class="pj-close-line"></span>
+    </button>
   </dialog>
 
   <!-- El Proyecto: retrato y texto del autor -->
@@ -494,6 +507,6 @@
     <div class="cursor-dot"><i></i></div>
   </div>
 
-  <script type="module" src="/js/main.js?v=48"></script>
+  <script type="module" src="/js/main.js?v=49"></script>
 </body>
 </html>

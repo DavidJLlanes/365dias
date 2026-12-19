@@ -42,7 +42,7 @@
 .fotos-dialog select { font-size: 16px; width: 100%; margin-top: 6px; text-align: left; }
 .cards-dialog { width: min(94vw, 700px); }
 .card-layout { display: flex; gap: 24px; align-items: center; }
-.card-options, .visit-list { display: grid; gap: 10px; flex: 1; min-width: 0; }
+.card-options { display: grid; gap: 10px; flex: 1; min-width: 0; }
 .card-proof { width: 46%; }
 .card-proof canvas { width: 100%; max-height: 59vh; display: block; object-fit: contain; }
 .fotos-dialog [hidden], #download-original[hidden], #admin-cards[hidden] { display: none !important; }
@@ -52,7 +52,7 @@
   .card-proof canvas { max-height: 32vh; }
 }
 
-#visit-open, #visit-end, #visit-heart {
+#visit-end, #visit-heart {
   background: none;
   color: #eee9df;
   border: 0;
@@ -64,16 +64,52 @@
   text-shadow: 0 1px 5px #000;
   transition: opacity .55s;
 }
-#visit-open { position: fixed; z-index: 9003; top: max(16px, env(safe-area-inset-top)); right: 20px; }
-.hud-visible #visit-open { left: 50%; right: auto; transform: translateX(-50%); top: 16px; }
+#visit-hud { position: fixed; z-index: 9003; left: 50%; transform: translateX(-50%); top: 16px; }
+body:not(.hud-visible) #visit-hud { display: none; }
 #visit-end { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 12px; color: #dcc097; }
 #visit-heart { position: fixed; top: 22px; left: calc(50% + 50px); font-size: 24px; width: 44px; pointer-events: auto; }
 #visit-heart[aria-pressed=true] { color: #f0c897; }
 #detail-ui:not(.is-active) #visit-heart,
-body:has(#detail-ui.is-active, #topdown-ui.is-active, #proyecto:not([hidden]), #photo-viewer:not([hidden])) #visit-open,
-body.tour-playing #visit-open { display: none; }
-.contemplating #visit-open, #intro-overlay.is-hidden #visit-end { opacity: 0; pointer-events: none; }
-.visit-pair { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+body:has(#detail-ui.is-active, #topdown-ui.is-active, #proyecto:not([hidden]), #photo-viewer:not([hidden])) #visit-hud,
+body.tour-playing #visit-hud { display: none; }
+.contemplating #visit-hud, #intro-overlay.is-hidden #visit-end { opacity: 0; pointer-events: none; }
+
+/* Comparte el fondo, la composición y las transiciones de El Proyecto. */
+#visit-dialog {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; overflow: hidden;
+  color-scheme: dark; font-family: var(--sans);
+}
+#visit-dialog::backdrop { background: transparent; }
+#visit-dialog, #visit-dialog * { cursor: auto !important; }
+#visit-dialog :is(button, a, select), #visit-dialog button * { cursor: pointer !important; }
+#visit-dialog .pj-scroll { overflow-y: auto; overscroll-behavior: contain; }
+#visit-dialog .pj-inner { flex: 1 0 auto; padding-top: max(80px, calc(env(safe-area-inset-top) + 70px)); }
+#visit-title { width: auto; aspect-ratio: auto; overflow: visible; }
+#visit-dialog .pj-foot { flex-direction: column; align-items: center; text-align: center; }
+#visit-dialog .pj-legal-link { text-decoration: none; }
+.visit-list { display: grid; width: min(100%, 410px); gap: 6px; }
+.visit-list :is(button, input, select) {
+  min-width: 0; min-height: 44px; padding: 6px 4px;
+  color: var(--pj-ink-soft); background: transparent;
+  border: 0; border-bottom: 1px solid var(--pj-hair); border-radius: 0;
+  font: inherit; text-align: center;
+  transition: color .5s var(--ease-cine), border-color .5s var(--ease-cine);
+}
+.visit-list :is(button, select):hover:not(:disabled), .visit-list :focus-visible {
+  color: var(--pj-ink); border-color: var(--pj-ink-soft);
+}
+.visit-list :focus-visible { outline: 1px solid var(--pj-hair); }
+.visit-list button:disabled { opacity: .46; cursor: default !important; }
+.visit-list p, #visit-dialog .pj-foot p, #visit-photos {
+  margin: 0; font: 400 12px/1.6 var(--sans); color: var(--pj-ink-soft);
+}
+.visit-list p:empty, .visit-list [hidden] { display: none; }
+.visit-list #visit-list-title, #visit-birthday label {
+  display: block; margin-top: 12px; font: 400 10px/1.6 var(--sans);
+  color: var(--pj-ink-soft); text-transform: uppercase; letter-spacing: .3em;
+}
+.visit-pair { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 #visit-photos:not(:empty) { display: grid; grid-template-columns: repeat(auto-fill, minmax(75px, 1fr)); gap: 6px; max-height: 33vh; overflow-y: auto; }
 #visit-photos button { font-size: 12px; padding: 5px; }
 #visit-photos img { width: 100%; aspect-ratio: 100/143; object-fit: cover; display: block; margin-bottom: 5px; }
@@ -81,14 +117,15 @@ body.tour-playing #visit-open { display: none; }
 #visit-list-title:empty, #visit-photos:empty { display: none; }
 #visit-birthday { margin: 3px 0; }
 #visit-birthday div { display: grid; grid-template-columns: 63px minmax(0,1fr) auto; gap: 6px; margin-top: 6px; }
-#visit-birthday input { min-width: 0; background: #1b1b19; padding: 6px; font-size: 16px; border: 1px solid #fff2; border-radius: 3px; }
+#visit-birthday :is(input, select) { font-size: max(16px, 1em); }
+#visit-month option { background: #000; }
 #visit-month { margin: 0; padding-inline: 5px; }
 #ending-text { margin: 16px 0; width: 100%; }
 @media (max-width: 640px) {
   #visit-heart { top: 11px; left: calc(50% + 39px); }
   #detail-ui .dp-share { transform: translateX(-64%); letter-spacing: .13em; }
-  .hud-visible #visit-open { top: 11px; left: 53%; font-size: 10px; letter-spacing: .08em; }
-  #visit-open, #visit-end { letter-spacing: .08em; font-size: 10px; }
+  .hud-visible #visit-hud { top: 11px; left: 53%; font-size: 10px; letter-spacing: .08em; }
+  #visit-end { letter-spacing: .08em; font-size: 10px; }
 }
 
 #year-film {

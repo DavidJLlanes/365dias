@@ -12,13 +12,22 @@
 
 /* ---------- Enlace en la portada ---------- */
 
-.intro-project-link {
+.intro-links {
+  display: flex;
   position: absolute;
   left: 50%;
   bottom: max(34px, env(safe-area-inset-bottom));
   z-index: 3;
   transform: translateX(-50%);
-  padding: 12px 18px 14px;
+}
+
+.intro-project-link {
+  position: relative;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  line-height: 1.4;
+  padding: 12px clamp(8px, 4vw, 18px) 14px;
   font-family: var(--sans);
   font-size: 10px;
   font-weight: 400;
@@ -56,15 +65,15 @@
   opacity: 1;
 }
 
-#intro-overlay .intro-project-link {
+#intro-overlay .intro-links {
   opacity: 0;
 }
 
-#intro-overlay.is-playing .intro-project-link {
+#intro-overlay.is-playing .intro-links {
   animation: pj-link-in 1.8s var(--ease-cine) 2.6s both;
 }
 
-#intro-overlay.is-hidden .intro-project-link {
+#intro-overlay.is-hidden .intro-links {
   opacity: 0;
   transition: opacity 0.6s ease;
 }
@@ -518,7 +527,7 @@
     transition-delay: 0s !important;
   }
 
-  #intro-overlay.is-playing .intro-project-link {
+  #intro-overlay.is-playing .intro-links {
     animation-duration: 0.01ms;
     animation-delay: 0s;
   }

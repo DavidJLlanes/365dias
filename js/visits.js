@@ -88,11 +88,28 @@ export function initVisits({ year, catalog, current, openDay, linkShare, refresh
   const dialog = el('dialog');
   const history = visitHistory(year, catalog);
   const label = d => formatDayInfo(d).fullLabel;
-  const close = () => dialog.close();
+  const scroll = dialog.querySelector('.pj-scroll');
+  let hideTimer;
+  function close() {
+    clearTimeout(hideTimer);
+    dialog.classList.remove('is-open');
+    dialog.close();
+  }
+  function dismiss() {
+    if (!dialog.open || hideTimer) return;
+    dialog.classList.remove('is-open');
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) close();
+    else hideTimer = setTimeout(close, 900);
+  }
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    dismiss();
+  });
   const go = d => { close(); openDay(d); };
   const message = el('notice');
   const heart = el('heart');
   const launcher = el('open');
+  const hud = el('hud');
   const end = el('end');
   const list = el('photos');
   let previousMode = '';
@@ -126,7 +143,7 @@ export function initVisits({ year, catalog, current, openDay, linkShare, refresh
     const count = history.newDays().length;
     const resume = history.resume();
     el('new').textContent = 'Novedades · ' + count;
-    launcher.textContent = count ? 'Mi visita · ' + count : 'Mi visita';
+    hud.textContent = launcher.textContent = count ? 'Mi visita · ' + count : 'Mi visita';
     el('favorites').textContent = 'Favoritos · ' + days.filter(day => history.favorites.has(day)).length;
     el('resume').hidden = !resume;
     if (resume) el('resume').textContent = 'Continuar · ' + label(resume);
@@ -165,14 +182,23 @@ export function initVisits({ year, catalog, current, openDay, linkShare, refresh
   };
   el('alerts').onclick = () => changeAlerts(el('alerts'), el('alert-status'));
   dialog.addEventListener('keydown', e => e.stopPropagation());
-  el('close').onclick = close;
-  launcher.onclick = async () => {
+  el('close').onclick = dismiss;
+  hud.hidden = false;
+  hud.onclick = launcher.onclick = async () => {
+    hideTimer = null;
     message.textContent = '';
     previousMode = '';
     list.replaceChildren();
     el('list-title').textContent = '';
     dialog.showModal();
     update();
+    scroll.scrollTop = 0;
+    void dialog.offsetWidth;
+    requestAnimationFrame(() => {
+      if (!dialog.open || hideTimer) return;
+      dialog.classList.add('is-open');
+      el('close').focus({ preventScroll: true });
+    });
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistration().then(r => r?.pushManager?.getSubscription()).then(sub => {
         el('alerts').textContent = sub ? 'Desactivar avisos' : 'Activar avisos';
