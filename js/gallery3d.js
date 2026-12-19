@@ -2,7 +2,7 @@ import { createDust, createReflections, museumGlass, roomLight } from './atmosph
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=42';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=44';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=47';
 import { createGallerySpotlights } from './spotlights.js?v=43';
 import { createGalleryCeiling } from './ceiling.js?v=42';
 import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=43';
@@ -25,7 +25,15 @@ function shortestAngleDiff(from, to) {
 }
 
 export class Gallery3D {
-  constructor(container, textureManager, callbacks = {}) {
+  constructor(container, textureManager, callbacks, { canvas, context, lite, initialDay, onFailure }) {
+    this.lite = lite;
+    this.initialDay = initialDay;
+    this.maxRatio = Math.min(window.devicePixelRatio || 1, lite ? 1.25 : 2);
+    this.onFailure = error => {
+      if (this.failed || this.destroyed) return;
+      this.failed = true;
+      queueMicrotask(() => { if (!this.destroyed) onFailure(error); });
+    };
     this.container = container;
     this.textureManager = textureManager;
     this.callbacks = callbacks;
@@ -58,17 +66,17 @@ export class Gallery3D {
     this.camera.position.set(0, 0, GALLERY_CONFIG.centerOffsetRadius);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance'
+      canvas, context, antialias: !lite
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.maxRatio);
+    this.renderer.debug.onShaderError = () => this.onFailure(new Error('Error al compilar un shader WebGL'));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(this.renderer.domElement);
 
     // Brillo, desenfoque del fondo en el detalle, viñeta y grano (si falla, se dibuja sin él)
     this.postfx = null;
-    if (postFxEnabled()) {
+    if (!lite && postFxEnabled() && context.getExtension('EXT_color_buffer_float')) {
       try {
         this.postfx = new PostFX(this.renderer, this.scene, this.camera);
       } catch (err) {
@@ -104,9 +112,7 @@ export class Gallery3D {
     // Cuadros a resolución completa, del menos al más reciente. Cada uno ocupa ~8 MB de GPU:
     // sin tope, recorrer la sala en el móvil acaba agotando la memoria y perdiendo el WebGL
     this.fullLru = new Map();
-    const lowMemory = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
-      || (navigator.deviceMemory && navigator.deviceMemory <= 4);
-    this.maxFullTextures = lowMemory ? 36 : 96;
+    this.maxFullTextures = lite ? 16 : 64;
     this.paintingMeshes = [];
     this.bokehParticles = null;
     this.bokehUniforms = null;
@@ -138,9 +144,16 @@ export class Gallery3D {
     this.tempVecUpTopDown = new THREE.Vector3(0, 0, -1);
     this.tempVecUpGallery = new THREE.Vector3(0, 1, 0);
 
-    this.buildScene();
-    this.bindEvents();
-    this.startLoop();
+    try {
+      this.buildScene();
+      this.bindEvents();
+      canvas.addEventListener('webglcontextlost', this.onFailure);
+      if (context.isContextLost()) throw new Error('Contexto WebGL perdido');
+      this.startLoop();
+    } catch (error) {
+      this.destroy();
+      throw error;
+    }
   }
 
   buildScene() {
@@ -277,7 +290,7 @@ export class Gallery3D {
 
     this.bokehUniforms = {
       uTime: { value: 0 },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) }
+      uPixelRatio: { value: this.renderer.getPixelRatio() }
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -360,15 +373,24 @@ export class Gallery3D {
 
     this.scene.add(createFrameShadows(this.paintings.map((p) => p.group)));
 
-    this.preloadNearDay(1, 12);
+    this.preloadNearDay(this.initialDay, 12);
     this.scheduleBackgroundPreload();
   }
 
   preloadNearDay(centerDay, radius = 10) {
     const total = GALLERY_CONFIG.totalDays;
-    for (let offset = -radius; offset <= radius; offset++) {
+    // Carga primero la foto de destino y después los cuadros de ambos lados.
+    if (this.lite) radius = Math.min(radius, 5);
+    for (let i = 0; i <= 2 * radius; i++) {
+      const offset = (i % 2 ? 1 : -1) * Math.ceil(i / 2);
       const idx = ((centerDay - 1 + offset) % total + total) % total;
       this.ensureDayLoaded(idx + 1);
+    }
+    if (this.lite) {
+      for (let distance = radius + 1; distance <= 14; distance++) {
+        this.ensureDayLoaded(stepDayByDays(centerDay, distance), 'thumb');
+        this.ensureDayLoaded(stepDayByDays(centerDay, -distance), 'thumb');
+      }
     }
   }
 
@@ -384,7 +406,7 @@ export class Gallery3D {
     item.loadingLevel = want;
     const generation = item.generation || 0;
     return this.textureManager.loadDayTexture(dayIndex, quality).then((tex) => {
-      if (generation !== (item.generation || 0) || item.level >= want) return;
+      if (this.destroyed || generation !== (item.generation || 0) || item.level >= want) return;
       if (!tex.isCanvasTexture) {
         this.reflections.set(dayIndex, tex.image);
         this.callbacks.onPhotoLoaded?.(dayIndex, tex.image);
@@ -445,6 +467,8 @@ export class Gallery3D {
     const total = GALLERY_CONFIG.totalDays;
 
     const loadBatch = () => {
+      if (this.destroyed || this.failed) return;
+      if (this.lite && this.mode !== 'topdown') return;
       // No compite con la GPU durante vuelos/transiciones activas
       if (this.isTransitioning) {
         this.preloadTimer = setTimeout(loadBatch, 140);
@@ -484,6 +508,7 @@ export class Gallery3D {
     return new Promise((resolve) => {
       let idx = 0;
       const step = () => {
+        if (this.destroyed) return resolve();
         const batchSize = this.isTransitioning ? 4 : 12;
         const slice = remaining.slice(idx, idx + batchSize);
         idx += batchSize;
@@ -998,7 +1023,7 @@ export class Gallery3D {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       this.postfx?.setSize(window.innerWidth, window.innerHeight);
       if (this.bokehUniforms) {
-        this.bokehUniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 2);
+        this.bokehUniforms.uPixelRatio.value = this.renderer.getPixelRatio();
       }
       if (this.mode === 'topdown' && !this.isTransitioning) {
         const fitHeight = this.getTopDownFitHeight();
@@ -1496,29 +1521,59 @@ export class Gallery3D {
     }
   }
 
+  isDayReady(day) { return this.paintings[day - 1].level === 2; }
+
+  // Ajustes espaciados para evitar que la resolución oscile en cada transición.
+  adaptResolution(dt) {
+    this.sampleSeconds += dt;
+    this.sampleFrames++;
+    if (this.sampleSeconds < 3) return;
+    const fps = this.sampleFrames / this.sampleSeconds;
+    this.sampleSeconds = this.sampleFrames = 0;
+    const current = this.renderer.getPixelRatio();
+    const step = fps < 28 ? -0.25 : fps > 54 ? 0.125 : 0;
+    const next = Math.min(this.maxRatio, Math.max(0.75, current + step));
+    if (current === next) return;
+    this.renderer.setPixelRatio(next);
+    this.postfx?.setSize(window.innerWidth, window.innerHeight);
+    this.bokehUniforms.uPixelRatio.value = next;
+  }
+
   startLoop() {
+    this.sampleFrames = this.sampleSeconds = 0;
     // Sincronización exacta en el mismo frame que GSAP para 60/120fps sin jitter
     gsap.ticker.lagSmoothing(500, 33);
     this.onTick = () => {
-      const dt = Math.min(this.clock.getDelta(), 0.05);
-      // Con la vista de mes/año encima no se dibuja la sala (deja la GPU libre para sus animaciones)
-      if (this.renderPaused && !this.isTransitioning) return;
-      const elapsed = this.clock.elapsedTime;
-
-      this.updateMovement(dt);
-      this.updateAtmosphereAndCamera(elapsed);
-      this.updateHudSync();
-
-      if (this.postfx) {
-        const focusing = this.mode === 'detail' && !this.isTransitioning;
-        const rect = focusing ? this.getPaintingScreenRect(this.activeDay, true) : null;
-        this.postfx.setFocus(rect, 1, dt);
-        this.postfx.render(dt);
-      } else {
-        this.renderer.render(this.scene, this.camera);
+      if (this.failed || this.destroyed || document.hidden || this.mode === 'intro') return;
+      try {
+        this.renderFrame();
+      } catch (error) {
+        this.onFailure(error);
       }
     };
     gsap.ticker.add(this.onTick);
+  }
+
+  renderFrame() {
+    const delta = this.clock.getDelta();
+    const dt = Math.min(delta, 0.05);
+    // Con la vista de mes/año encima no se dibuja la sala (deja la GPU libre para sus animaciones)
+    if (this.renderPaused && !this.isTransitioning) return;
+    if (delta > 0 && delta < 0.5) this.adaptResolution(delta);
+    const elapsed = this.clock.elapsedTime;
+
+    this.updateMovement(dt);
+    this.updateAtmosphereAndCamera(elapsed);
+    this.updateHudSync();
+
+    if (this.postfx) {
+      const focusing = this.mode === 'detail' && !this.isTransitioning;
+      const rect = focusing ? this.getPaintingScreenRect(this.activeDay, true) : null;
+      this.postfx.setFocus(rect, 1, dt);
+      this.postfx.render(dt);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   /** Pausa el dibujo y el teclado de la sala mientras la tapa la vista de mes/año. */
@@ -1551,6 +1606,8 @@ export class Gallery3D {
   }
 
   destroy() {
+    this.destroyed = true;
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onFailure);
     this.killActiveTween();
     clearTimeout(this.preloadTimer);
     if (this.onTick) {
@@ -1562,9 +1619,9 @@ export class Gallery3D {
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     clearInterval(this.lightTimer);
-    this.reflections.map.dispose();
-    this.dust.geometry.dispose();
-    this.dust.material.dispose();
+    this.reflections?.map.dispose();
+    this.dust?.geometry.dispose();
+    this.dust?.material.dispose();
     this.postfx?.dispose();
     this.renderer.dispose();
   }

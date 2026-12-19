@@ -111,7 +111,7 @@ export function initTour(gallery, textures, year, refresh) {
     if (!gallery.touring) return;
     if (!paused && !document.hidden && !gallery.isTransitioning) {
       // Un salto largo puede expulsar la textura del conjunto de máxima calidad.
-      if (gallery.paintings[days[index] - 1].level < 2) {
+      if (!gallery.isDayReady(days[index])) {
         gallery.ensureDayLoaded(days[index]);
         last = now;
       }
@@ -163,4 +163,6 @@ export function initTour(gallery, textures, year, refresh) {
   document.addEventListener('visibilitychange', () => {
     if (gallery.touring) updatePause();
   });
+  // Si se pierde WebGL, el mismo paseo continúa en la sala 2D.
+  return nextGallery => { gallery = nextGallery; };
 }

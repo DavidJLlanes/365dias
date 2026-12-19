@@ -72,3 +72,11 @@ En el estudio de `/admin`, el bloque «Publicación» decide cuándo sale cada f
 ## El Proyecto e información legal
 
 En la portada, «El Proyecto» abre `/proyecto` (retrato y texto del autor); al final, «Aviso legal · Privacidad · Cookies» abre la información legal en un modal. El texto y el retrato se cambian al final de `/admin` (`data/proyecto.json` e `images/proyecto.webp`; sin retrato subido se usa `images/proyecto-retrato.webp`).
+
+## Compatibilidad gráfica
+
+La sala comprueba WebGL 2 antes de cargar Three.js. Si falla el arranque, la compilación de los shaders o el renderizado, o se pierde el contexto gráfico, la web usa una sala 2D con las mismas fotos, calendario, visor y paseo. Las flechas laterales saltan entre fotos publicadas y el contador permite consultar fechas vacías.
+
+- Para comprobar la sala sin WebGL, abre `/?modo=2d`. También se admite `/2027/45?modo=2d` para entrar directamente a un día.
+- El modo de bajo consumo se activa en dispositivos táctiles con puntero grueso, con memoria reducida o con ahorro de datos. Se puede probar en escritorio con `/?modo=eco`.
+- La sala 3D ajusta su resolución según los fotogramas por segundo y prioriza las fotos próximas al cuadro seleccionado. La portada mantiene el cielo estrellado mientras la sala está en reposo.

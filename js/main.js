@@ -1,8 +1,8 @@
-import { initTour } from './tour.js?v=45';
+import { initTour } from './tour.js?v=47';
 import { AudioEngine } from './audio.js?v=42';
-import { Gallery3D } from './gallery3d.js?v=45';
-import { PaintingTextureManager } from './textures.js?v=44';
-import { GalleryUI } from './ui.js?v=45';
+import { PhotoCatalog } from './catalog.js?v=47';
+import { Gallery2D } from './gallery2d.js?v=47';
+import { GalleryUI } from './ui.js?v=47';
 import { CalendarView } from './calendar.js?v=42';
 import { PhotoViewer } from './viewer.js?v=46';
 import { initCustomCursor } from './cursor.js?v=42';
@@ -34,6 +34,33 @@ function sendHit(payload) {
   }
 }
 
+// Three y sus extensiones se descargan únicamente si hay un contexto WebGL 2 útil.
+async function graphics() {
+  let timer;
+  try {
+    const params = new URLSearchParams(location.search);
+    if (params.get('modo') === '2d') return null;
+    const lite = matchMedia('(pointer: coarse)').matches || navigator.deviceMemory <= 4 ||
+      navigator.connection?.saveData || params.get('modo') === 'eco';
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('webgl2', {
+      antialias: !lite, powerPreference: lite ? 'low-power' : 'high-performance'
+    });
+    if (!context || context.isContextLost()) return null;
+    const modules = await Promise.race([
+      Promise.all([import('./gallery3d.js?v=47'), import('./textures.js?v=47')]),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 6000); })
+    ]);
+    if (!modules || context.isContextLost()) return null;
+    return { Gallery3D: modules[0].Gallery3D, textures: new modules[1].PaintingTextureManager(), canvas, context, lite };
+  } catch (error) {
+    console.warn('Se usará la sala 2D.', error);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function bootstrap() {
   const appContainer = document.getElementById('app');
   const route = readRoute();
@@ -56,7 +83,8 @@ async function bootstrap() {
   };
 
   const audio = new AudioEngine();
-  const textureManager = new PaintingTextureManager();
+  const catalog = new PhotoCatalog();
+  const engines = graphics();
 
   initCustomCursor();
   // El Proyecto no depende de la sala: se abre al momento si se entra por /proyecto
@@ -73,7 +101,11 @@ async function bootstrap() {
     ]).catch(() => {})
     : Promise.resolve();
 
-  await Promise.all([audio.init(), textureManager.init(), fontsReady]);
+  audio.init().catch(() => {});
+  const [engine] = await Promise.all([engines, catalog.init()]);
+  const textureManager = engine?.textures || catalog;
+  textureManager.manifest = catalog.manifest;
+  if (engine) await fontsReady;
 
   let gallery = null;
   let calendar = null;
@@ -81,13 +113,17 @@ async function bootstrap() {
 
   const ui = new GalleryUI(audio, {
     onEnterGallery: () => {
-      // Entra en la foto enlazada o, si no, en la última foto subida
-      const target = pendingDay || textureManager.getLatestDay() || 1;
-      gallery.enterGalleryFromIntro(target, { openDetail: Boolean(pendingDay) });
-      pendingDay = null;
+      const target = textureManager.getLatestDay() || 1;
+      try {
+        gallery.enterGalleryFromIntro(target);
+      } catch (error) {
+        fallback(error);
+        gallery.enterGalleryFromIntro(target);
+      }
       calendar.setSwitchVisible(true);
     },
     onReturnToIntro: () => {
+      document.body.classList.remove('direct-entry');
       calendar.setView('sala');
       calendar.setSwitchVisible(false);
       gallery.returnToIntro();
@@ -146,7 +182,7 @@ async function bootstrap() {
   });
 
   ui.photoStars.sync(textureManager);
-  gallery = new Gallery3D(appContainer, textureManager, {
+  const callbacks = {
     onPhotoLoaded: (day, image) => ui.photoStars.tint(day, image),
     onDayChange: (day) => {
       ui.updateDayCounter(day);
@@ -196,7 +232,41 @@ async function bootstrap() {
     onTopDownHover: (hoverInfo) => {
       ui.updateTopDownHover(hoverInfo);
     }
-  });
+  };
+
+  let switchTour;
+  const fallback = error => {
+    if (gallery instanceof Gallery2D) return;
+    if (error) console.warn('Cambio a sala 2D.', error);
+    const previous = gallery;
+    const day = previous?.activeDay || 1;
+    const mode = previous?.mode || 'intro';
+    try { previous?.destroy(); } catch (err) { console.warn(err); }
+    if (mode === 'topdown') {
+      ui.hideTopDown();
+      setRoute(null);
+    }
+    gallery = new Gallery2D(appContainer, textureManager, callbacks);
+    if (mode === 'intro' && !navigator.connection?.saveData) {
+      const first = pendingDay || textureManager.getLatestDay();
+      if (first) gallery.ensureDayLoaded(first);
+    }
+    gallery.touring = previous?.touring || false;
+    switchTour?.(gallery);
+    if (mode !== 'intro') gallery.show(day, mode === 'detail');
+    if (viewer?.isOpen() || calendar?.isOpen()) gallery.setPaused(true);
+  };
+  if (engine) {
+    try {
+      gallery = new engine.Gallery3D(appContainer, textureManager, callbacks, {
+        canvas: engine.canvas, context: engine.context, lite: engine.lite,
+        initialDay: pendingDay || textureManager.getLatestDay() || 1,
+        onFailure: fallback
+      });
+    } catch (error) {
+      fallback(error);
+    }
+  } else fallback();
 
   viewer = new PhotoViewer({
     audio,
@@ -252,10 +322,35 @@ async function bootstrap() {
     }
   });
 
-  initTour(gallery, textureManager, year, refreshGalleryIfChanged);
+  switchTour = initTour(gallery, textureManager, year, refreshGalleryIfChanged);
   ui.setYears(route.years, year);
-  ui.playIntroSequence();
+  if (pendingDay) {
+    // Un enlace compartido lleva al cuadro, sin vuelo, clic ni reproducción de audio.
+    const day = pendingDay;
+    pendingDay = null;
+    ui.introOverlay.inert = true;
+    ui.introOverlay.setAttribute('aria-hidden', 'true');
+    ui.introOverlay.classList.add('is-hidden');
+    document.getElementById('cine-veil').classList.add('is-lifted');
+    document.body.classList.add('hud-visible', 'direct-entry');
+    calendar.setSwitchVisible(true);
+    ui.wake();
+    if (gallery instanceof Gallery2D) gallery.openDetail(day);
+    else {
+      try {
+        gallery.focusDayOnWall(day, false);
+        gallery.openDetail(day, false, 0);
+      } catch (error) {
+        fallback(error);
+        gallery.openDetail(day);
+      }
+    }
+  } else ui.playIntroSequence();
+  document.getElementById('startup-archive')?.remove();
   sendHit({ y: year });
 }
 
-bootstrap();
+bootstrap().catch(error => {
+  console.error('Error de inicio de la galería', error);
+  document.getElementById('startup-archive')?.classList.add('immediate');
+});

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { GALLERY_CONFIG, formatDayInfo, yearImagesBase } from './config.js?v=42';
+import { PhotoCatalog } from './catalog.js?v=47';
+import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=42';
 
 /**
  * Generador determinista de números pseudoaleatorios por día,
@@ -246,78 +247,19 @@ export function createOpeningTitleTexture(text) {
  * de tarjetas numeradas. Cada día puede cargarse en miniatura (vista cenital y fondo)
  * o a resolución completa (cuadros cercanos a la cámara).
  */
-export class PaintingTextureManager {
+export class PaintingTextureManager extends PhotoCatalog {
   constructor() {
-    this.manifest = { mode: 'placeholder', extension: 'webp', availableDays: [] };
+    super();
     this.loader = new THREE.TextureLoader();
     this.cache = new Map(); // clave `${día}:${calidad}`
     this.pending = new Map();
     this.loadedDays = new Set();
     this.epochs = new Map();
-    this.total = GALLERY_CONFIG.totalDays;
     this.onProgressCallbacks = [];
   }
 
   get loadedCount() {
     return this.loadedDays.size;
-  }
-
-  manifestUrl() {
-    return `${yearImagesBase()}/manifest.json`;
-  }
-
-  async init() {
-    this.total = GALLERY_CONFIG.totalDays;
-    try {
-      const res = await fetch(this.manifestUrl(), { cache: 'no-store' });
-      if (res.ok) {
-        this.manifest = await res.json();
-      }
-    } catch {
-      // Mantiene modo marcador de posición
-    }
-  }
-
-  hasPhoto(dayIndex) {
-    return Boolean(this.getImageUrlForDay(dayIndex));
-  }
-
-  /** Último día con foto subida (o null si el año está vacío). */
-  getLatestDay() {
-    const days = this.manifest?.availableDays;
-    if (!Array.isArray(days) || days.length === 0) return null;
-    return Math.max(...days);
-  }
-
-  getCaption(dayIndex) {
-    return this.manifest?.captionsByDay?.[dayIndex] || '';
-  }
-
-  getImageUrlForDay(dayIndex, manifest = this.manifest) {
-    const padded = String(dayIndex).padStart(4, '0');
-    const ts = manifest?.timestampsByDay?.[dayIndex] || '';
-    const suffix = ts ? `?v=${ts}` : '';
-    const ext = manifest?.extension || 'webp';
-
-    if (manifest?.filesByDay?.[dayIndex]) {
-      return `/${manifest.filesByDay[dayIndex]}${suffix}`;
-    }
-    if (manifest?.mode === 'all') {
-      return `${yearImagesBase()}/${padded}.${ext}${suffix}`;
-    }
-    if (
-      manifest?.mode === 'custom' &&
-      Array.isArray(manifest.availableDays) &&
-      manifest.availableDays.includes(dayIndex)
-    ) {
-      return `${yearImagesBase()}/${padded}.${ext}${suffix}`;
-    }
-    return null;
-  }
-
-  getThumbUrlForDay(dayIndex) {
-    const thumb = this.manifest?.thumbsByDay?.[dayIndex];
-    return thumb ? `/${thumb}` : null;
   }
 
   /** Imagen a resolución completa para la pantalla completa (URL de la foto o la tarjeta del día). */
@@ -343,31 +285,6 @@ export class PaintingTextureManager {
       this.pending.delete(key);
     }
     this.loadedDays.delete(dayIndex);
-  }
-
-  async syncManifestChanges() {
-    const prev = this.manifest || {};
-    try {
-      const res = await fetch(this.manifestUrl(), { cache: 'no-store' });
-      if (!res.ok) return [];
-      const next = await res.json();
-
-      const changedDays = [];
-      for (let d = 1; d <= this.total; d++) {
-        if (
-          this.getImageUrlForDay(d, prev) !== this.getImageUrlForDay(d, next) ||
-          prev.thumbsByDay?.[d] !== next.thumbsByDay?.[d]
-        ) {
-          changedDays.push(d);
-          this.disposeDay(d);
-        }
-      }
-
-      this.manifest = next;
-      return changedDays;
-    } catch {
-      return [];
-    }
   }
 
   onProgress(cb) {

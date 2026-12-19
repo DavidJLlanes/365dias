@@ -122,6 +122,7 @@ export class GalleryUI {
     const canvas = this.starfieldCanvas;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
     const ringStars = [];
     const ringCount = 620;
