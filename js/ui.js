@@ -55,6 +55,30 @@ export class GalleryUI {
 
     this.initCounter('1');
     this.bindEvents();
+    this.bindContemplation();
+  }
+
+  bindContemplation() {
+    let timer;
+    const body = document.body;
+    this.wake = (event) => {
+      // El primer toque recupera la interfaz sin abrir el cuadro bajo el dedo.
+      if (event?.type === 'pointerdown' && body.classList.contains('contemplating')) {
+        event.stopPropagation();
+      }
+      body.classList.remove('contemplating');
+      clearTimeout(timer);
+      if (!body.classList.contains('hud-visible')) return;
+      timer = setTimeout(() => {
+        if (body.classList.contains('hud-visible') &&
+            !document.querySelector('#calendar.is-open, #topdown-ui.is-active, #photo-viewer:not([hidden]), #proyecto:not([hidden]), button:focus-visible, a:focus-visible')) {
+          body.classList.add('contemplating');
+        }
+      }, 5000);
+    };
+    for (const event of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup', 'focusin', 'focusout']) {
+      window.addEventListener(event, this.wake, { passive: true, capture: true });
+    }
   }
 
   /** Enlaces discretos a cada año en la portada (solo si hay más de uno). */
@@ -139,12 +163,17 @@ export class GalleryUI {
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, w, h);
 
+      // Avance en perspectiva con paralaje hasta que se disuelve la portada.
+      const progress = this.flightStart == null ? 0 : Math.min(1, Math.max(0, (t - this.flightStart) / 1800));
+      const travel = progress * progress * 0.98;
       // Estrellas repartidas por todo el cielo
       for (const s of skyStars) {
         const twinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
         const alpha = s.baseAlpha * twinkle;
         ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
-        ctx.fillRect(s.nx * w, s.ny * h, s.size, s.size);
+        const zoom = 1 / (1 - travel * (0.25 + 0.74 * s.baseAlpha / 0.57));
+        const size = s.size * Math.sqrt(zoom);
+        ctx.fillRect((0.5 + (s.nx - 0.5) * zoom) * w, (0.5 + (s.ny - 0.5) * zoom) * h, size, size);
       }
 
       // Anillo principal de estrellas centelleantes
@@ -155,13 +184,14 @@ export class GalleryUI {
       const spreadScale = minDim * 0.0014;
       for (const d of ringStars) {
         const a = d.angle + t * 0.000035;
-        const r = baseR + d.spread * spreadScale;
+        const zoom = 1 / (1 - travel * (0.85 + d.spread * 0.003));
+        const r = (baseR + d.spread * spreadScale) * zoom;
         const x = cx + Math.cos(a) * r;
         const y = cy + Math.sin(a) * r;
         const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * d.speed + d.phase));
         const alpha = d.baseAlpha * twinkle;
         ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
-        ctx.fillRect(x, y, d.size, d.size);
+        ctx.fillRect(x, y, d.size * zoom, d.size * zoom);
       }
 
       ctx.restore();
@@ -185,6 +215,8 @@ export class GalleryUI {
     this.introOverlay.classList.remove('is-hidden');
     clearTimeout(this.hudTimer);
     document.body.classList.remove('hud-visible');
+    this.flightStart = null;
+    this.wake();
     // Repite la aparición lenta de la marca cada vez que se vuelve a la portada
     this.introOverlay.classList.remove('is-playing');
     void this.introOverlay.offsetWidth;
@@ -200,11 +232,13 @@ export class GalleryUI {
     this.blurIfFocusedInside(this.introOverlay);
     this.introOverlay.inert = true;
     this.introOverlay.setAttribute('aria-hidden', 'true');
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.flightStart = performance.now();
     this.introOverlay.classList.add('is-hidden');
     // El HUD aparece cuando la cámara ya ha entrado en la sala
     clearTimeout(this.hudTimer);
     this.hudTimer = setTimeout(() => {
       document.body.classList.add('hud-visible');
+      this.wake();
     }, 1500);
 
     setTimeout(() => {

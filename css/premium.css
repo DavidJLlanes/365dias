@@ -359,3 +359,18 @@ html.has-cursor .dp-cursor {
     animation-delay: 0s;
   }
 }
+
+body.contemplating :is(#site-logo, #minimap, #audio-toggle, #day-counter, #view-switch, #detail-ui, #cursor) {
+  opacity: 0 !important;
+  transition: opacity 0.85s ease !important;
+}
+body.contemplating :is(#site-logo, #minimap, #audio-toggle, #day-counter, #view-switch, #detail-ui),
+body.contemplating :is(#day-counter, #view-switch, #detail-ui) * {
+  pointer-events: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  #intro-overlay.is-hidden, #intro-overlay.is-hidden .intro-content {
+    transition: none;
+    transform: none;
+  }
+}

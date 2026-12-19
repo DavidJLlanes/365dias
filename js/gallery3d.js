@@ -1,10 +1,11 @@
+import { createDust, createReflections, museumGlass, roomLight } from './atmosphere.js?v=43';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=42';
 import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=42';
-import { createGallerySpotlights } from './spotlights.js?v=42';
+import { createGallerySpotlights } from './spotlights.js?v=43';
 import { createGalleryCeiling } from './ceiling.js?v=42';
-import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=42';
+import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=43';
 import { createFrameMesh, createFrameShadows, getFrameMetrics } from './frames.js?v=42';
 import { PostFX, postFxEnabled } from './postfx.js?v=42';
 
@@ -170,6 +171,22 @@ export class Gallery3D {
       wallIntensityScale: this.finish.washScale
     });
 
+    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    this.reflections = createReflections();
+    this.floorMesh.material.uniforms.uPhotos.value = this.reflections.map;
+    this.dust = createDust(this.spotlights.rig);
+    this.scene.add(this.dust);
+    const refreshLight = () => {
+      const color = roomLight(new Date());
+      this.spotlights.setLight(color);
+      this.floorMesh.material.uniforms.uLight.value.copy(color);
+      this.dust.material.uniforms.tint.value.copy(color);
+      hemiLight.color.copy(color);
+      dirLight.color.copy(color);
+    };
+    refreshLight();
+    this.lightTimer = setInterval(refreshLight, 60000);
+
     // 2. Pared cilíndrica del suelo al techo
     const wallHeight = ceilingY - floorY + 0.6;
     const wallGeo = new THREE.CylinderGeometry(R + 0.16, R + 0.16, wallHeight, 512, 1, true);
@@ -330,6 +347,7 @@ export class Gallery3D {
       const artMat = new THREE.MeshBasicMaterial({
         color: 0xe6e2d8
       });
+      artMat.onBeforeCompile = museumGlass;
       const artMesh = new THREE.Mesh(artGeo, artMat);
       artMesh.position.z = 0.006;
       artMesh.userData = { dayIndex, theta };
@@ -367,6 +385,7 @@ export class Gallery3D {
     const generation = item.generation || 0;
     return this.textureManager.loadDayTexture(dayIndex, quality).then((tex) => {
       if (generation !== (item.generation || 0) || item.level >= want) return;
+      if (!tex.isCanvasTexture) this.reflections.set(dayIndex, tex.image);
       item.artMat.map = tex;
       item.artMat.color.setHex(0xffffff);
       item.artMat.needsUpdate = true;
@@ -409,6 +428,7 @@ export class Gallery3D {
       if (!item) continue;
       item.level = 0;
       item.loadingLevel = 0;
+      this.reflections.set(dayIndex, null);
       item.generation = (item.generation || 0) + 1;
       this.fullLru.delete(dayIndex);
     }
@@ -538,7 +558,7 @@ export class Gallery3D {
       yaw: -theta,
       pitch: 0,
       fov: this.baseFov,
-      duration: openDetail ? 3.4 : 4.6,
+      duration: this.reducedMotion.matches ? 0 : (openDetail ? 3.4 : 4.6),
       ease: 'power2.out',
       onUpdate: () => {
         this.camPos.set(state.r * sinT, state.y, -state.r * cosT);
@@ -1409,6 +1429,8 @@ export class Gallery3D {
       }
     }
 
+    this.dust.visible = this.mode === 'gallery' && !this.reducedMotion.matches && !this.isFlightControlled;
+    this.dust.material.uniforms.time.value = elapsed;
     if (this.bokehUniforms) {
       this.bokehUniforms.uTime.value = elapsed;
     }
@@ -1536,6 +1558,10 @@ export class Gallery3D {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    clearInterval(this.lightTimer);
+    this.reflections.map.dispose();
+    this.dust.geometry.dispose();
+    this.dust.material.dispose();
     this.postfx?.dispose();
     this.renderer.dispose();
   }

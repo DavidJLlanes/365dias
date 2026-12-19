@@ -260,6 +260,10 @@ export function createFloorMaterial(finish) {
   const typeId = { terrazzo: 0, herringbone: 1, marble: 2 }[f.type] ?? 0;
   const uniforms = {
     uType: { value: typeId },
+    uPhotos: { value: null },
+    uPhotoSize: { value: new THREE.Vector2(GALLERY_CONFIG.paintingWidth, GALLERY_CONFIG.paintingHeight) },
+    uPhotoY: { value: GALLERY_CONFIG.paintingCenterY },
+    uRing: { value: GALLERY_CONFIG.ringRadius },
     uBase: color(f.base),
     uA: color(f.chipA || f.light || f.vein || f.base),
     uB: color(f.chipB || f.dark || f.vein || f.base),
@@ -283,6 +287,9 @@ export function createFloorMaterial(finish) {
   return makeMaterial(uniforms, {
     head: /* glsl */ `
       uniform int uType;
+      uniform sampler2D uPhotos;
+      uniform vec2 uPhotoSize;
+      uniform float uPhotoY, uRing;
       uniform vec3 uBase, uA, uB, uLight, uCenterGlow;
       uniform float uSlab, uPlankW, uPlankN, uGloss, uWallRadius, uCount, uOverview, uFloorRadius;
       uniform vec3 uOv0, uOv1, uOv2, uOv3, uOv4, uOv5;
@@ -397,6 +404,28 @@ export function createFloorMaterial(finish) {
       float pool = exp(-cell * cell * 18.0);
       float near = exp(-toWall * 0.55);
       col += uLight * uGloss * pool * near * (0.18 + 0.82 * fresnel) * 0.35;
+
+      // Proyecta el rayo reflejado en el anillo y busca la miniatura correspondiente.
+      if (uOverview < 0.99 && r < uRing && V.y > 0.01) {
+        vec2 ray = -V.xz;
+        float b = dot(q, ray);
+        float a = max(dot(ray, ray), 0.00001);
+        float t = (sqrt(b * b + a * (uRing * uRing - r * r)) - b) / a;
+        float y = (vWorld.y + t * V.y - uPhotoY) / uPhotoSize.y;
+        if (abs(y) < 0.72) {
+          vec2 hit = q + ray * t;
+          float index = atan(hit.x, -hit.y) * uCount / 6.28318530718;
+          float sector = floor(index + 0.5);
+          float x = (index - sector) * 6.28318530718 * uRing / (uCount * uPhotoSize.x);
+          float id = mod(sector, uCount);
+          vec2 tile = vec2(mod(id, 20.0), floor(id / 20.0));
+          vec2 uv = clamp(vec2(x, -y) + 0.5, 0.0, 1.0);
+          vec2 pixel = tile * vec2(6., 8.) + 0.5 + uv * vec2(5., 7.);
+          vec4 photo = texture2D(uPhotos, pixel / vec2(120., 152.));
+          float edge = 1.0 - smoothstep(0.27, 0.69, max(abs(x), abs(y)));
+          col = mix(col, photo.rgb, photo.a * edge * uGloss * (0.18 + 0.38 * fresnel));
+        }
+      }
 
       // Brillo general del pulido hacia el horizonte
       col += uLight * uGloss * fresnel * 0.05;

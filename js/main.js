@@ -1,7 +1,7 @@
 import { AudioEngine } from './audio.js?v=42';
-import { Gallery3D } from './gallery3d.js?v=42';
+import { Gallery3D } from './gallery3d.js?v=43';
 import { PaintingTextureManager } from './textures.js?v=42';
-import { GalleryUI } from './ui.js?v=42';
+import { GalleryUI } from './ui.js?v=43';
 import { CalendarView } from './calendar.js?v=42';
 import { PhotoViewer } from './viewer.js?v=42';
 import { initCustomCursor } from './cursor.js?v=42';

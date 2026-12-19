@@ -540,3 +540,26 @@
   opacity: 0;
   transition: opacity 0.4s ease;
 }
+
+/* El espacio transparente de la firma queda fuera de la composición. */
+.pj-name {
+  width: min(100%, calc(clamp(230px, 30vh, 336px) * var(--pj-fit)));
+  flex: none;
+  aspect-ratio: 4.5;
+  overflow: hidden;
+}
+.pj-name img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform: translateY(-20%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pj.is-open .pj-name img {
+    animation: pj-sign 1.85s ease-in-out 0.52s both;
+  }
+}
+@keyframes pj-sign {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}

@@ -570,6 +570,10 @@ export function createGallerySpotlights(scene, renderer, options = {}) {
 
   return {
     rig,
+    setLight(color) {
+      wash.material.uniforms.uColor.value.copy(color);
+      volumes.material.uniforms.uColor.value.copy(color);
+    },
     /**
      * fade: 1 = sala visible, 0 = oculto (vista cenital).
      * camPos: posición de la cámara, para elegir qué focos se dibujan con todo detalle.
