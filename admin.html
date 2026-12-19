@@ -68,6 +68,7 @@
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash/splash-1488x2266.png" />
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2266x1488.png" />
   <link rel="stylesheet" href="/css/admin.css?v=7" />
+  <link rel="stylesheet" href="/css/visits.css?v=48" />
   <script src="/js/sw-register.js?v=1" defer></script>
 </head>
 <body>
@@ -190,6 +191,7 @@
           <div class="control-block">
             <div class="control-label">Archivo privado</div>
             <p class="publish-note">El JPG completo se guarda con la fecha del marco. Otra foto para ese día sustituirá el original. Si retiras la publicación, el JPG se conserva.</p>
+            <button type="button" class="btn btn-secondary btn-sm" hidden id="admin-cards">Tarjetas para redes</button>
             <a id="download-original" class="btn btn-secondary btn-sm" hidden download></a>
           </div>
 
@@ -307,6 +309,13 @@
       </div>
     </section>
 
+    <section class="proyecto-section" aria-label="El final del año">
+      <h2 class="insights-title" id="ending-title">El final del año</h2>
+      <p class="insights-note">Tu reflexión aparecerá junto a la firma cuando se hayan publicado todos los días del año.</p>
+      <textarea class="caption-input" id="ending-text" rows="5" maxlength="1200" aria-label="Reflexión personal" placeholder="¿Qué te ha dejado este año de fotografías?"></textarea>
+      <button class="btn btn-secondary btn-sm" id="ending-save" disabled>Guardar reflexión</button>
+    </section>
+
     <!-- Visitas y copia de seguridad -->
     <section class="insights-section" aria-label="Visitas y copia de seguridad">
       <div class="insights-block">
@@ -321,7 +330,7 @@
       </div>
       <div class="insights-block">
         <h2 class="insights-title">Copia de seguridad</h2>
-        <p class="insights-note">Descarga los originales, las copias de la galería, los textos y las visitas en un solo archivo.</p>
+        <p class="insights-note">Descarga los originales, las copias de la galería, los textos y las visitas. Las suscripciones de avisos se guardan aparte.</p>
         <a class="btn btn-secondary" href="/api/admin/backup" download>Descargar copia</a>
         <p id="variants-status" class="insights-note" hidden></p>
       </div>
@@ -330,6 +339,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=19"></script>
+  <script type="module" src="/js/admin.js?v=20"></script>
 </body>
 </html>

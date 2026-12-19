@@ -80,3 +80,14 @@ La sala comprueba WebGL 2 antes de cargar Three.js. Si falla el arranque, la com
 - Para comprobar la sala sin WebGL, abre `/?modo=2d`. También se admite `/2027/45?modo=2d` para entrar directamente a un día.
 - El modo de bajo consumo se activa en dispositivos táctiles con puntero grueso, con memoria reducida o con ahorro de datos. Se puede probar en escritorio con `/?modo=eco`.
 - La sala 3D ajusta su resolución según los fotogramas por segundo y prioriza las fotos próximas al cuadro seleccionado. La portada mantiene el cielo estrellado mientras la sala está en reposo.
+
+## Mi visita, tarjetas y cierre del año
+
+- «Mi visita» guarda los favoritos, las publicaciones conocidas y la última foto abierta por año en el navegador. Si se borran los datos del sitio se pierde ese historial. También ofrece «Sorpréndeme» y la consulta por cumpleaños.
+- Los avisos son opcionales. Requieren HTTPS, un navegador compatible, el service worker y salida HTTPS del servidor a los servicios de notificaciones. En iPhone, añade la web a la pantalla de inicio y ábrela desde el icono para activar los avisos.
+- El servidor genera las claves VAPID y guarda las suscripciones en `data/avisos.json`. Mantén este fichero privado y consérvalo en los despliegues. La copia descargable del panel lo excluye. Haz una copia protegida por separado.
+- Para el widget de iPhone, descarga `/js/365Fotos.js` desde «Mi visita», importa el script en Scriptable y selecciónalo al editar el widget de Scriptable. Consulta `/api/ultima` y conserva una copia local de la última foto.
+- Desde el visor o el panel se pueden descargar tarjetas JPG de 1080 × 1920, 1080 × 1350 o 1080 × 1080 con firma, día, fecha y dominio.
+- Escribe la reflexión en el panel del año correspondiente. El cierre y el texto se hacen públicos al completar los 365 días del año o 366 en año bisiesto. Las fotos pendientes de publicación no cuentan.
+
+Despliega el servidor, el service worker y los archivos de la interfaz juntos. Conserva `data/` e `images/` y reinicia el proceso de Node. Ejecuta `node tests/visitas.mjs` para comprobar el historial, las fechas, las proporciones de las tarjetas y el cierre anual.

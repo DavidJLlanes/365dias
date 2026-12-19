@@ -2,7 +2,7 @@ import { initTour } from './tour.js?v=47';
 import { AudioEngine } from './audio.js?v=42';
 import { PhotoCatalog } from './catalog.js?v=47';
 import { Gallery2D } from './gallery2d.js?v=47';
-import { GalleryUI } from './ui.js?v=47';
+import { GalleryUI } from './ui.js?v=48';
 import { CalendarView } from './calendar.js?v=42';
 import { PhotoViewer } from './viewer.js?v=46';
 import { initCustomCursor } from './cursor.js?v=42';
@@ -110,16 +110,19 @@ async function bootstrap() {
   let gallery = null;
   let calendar = null;
   let viewer = null;
+  let visits = null;
 
   const ui = new GalleryUI(audio, {
     onEnterGallery: () => {
-      const target = textureManager.getLatestDay() || 1;
+      const target = pendingDay || textureManager.getLatestDay() || 1;
       try {
-        gallery.enterGalleryFromIntro(target);
+        gallery.enterGalleryFromIntro(target, { openDetail: Boolean(pendingDay) });
       } catch (error) {
         fallback(error);
-        gallery.enterGalleryFromIntro(target);
+        gallery.enterGalleryFromIntro(target, { openDetail: Boolean(pendingDay) });
       }
+      if (pendingDay && gallery instanceof Gallery2D) gallery.openDetail(target);
+      pendingDay = null;
       calendar.setSwitchVisible(true);
     },
     onReturnToIntro: () => {
@@ -129,26 +132,7 @@ async function bootstrap() {
       gallery.returnToIntro();
       setRoute(null);
     },
-    onShare: async () => {
-      const day = gallery.activeDay;
-      const info = formatDayInfo(day);
-      const url = `${window.location.origin}/${year}/${day}`;
-      const title = `${info.dayLabel} · ${info.dateLabel} ${year} — ${SITE_TITLE}`;
-      if (navigator.share) {
-        try {
-          await navigator.share({ title, url });
-        } catch {
-          // Compartir cancelado
-        }
-        return;
-      }
-      try {
-        await navigator.clipboard.writeText(url);
-        ui.flashShareLabel('Enlace copiado');
-      } catch {
-        ui.flashShareLabel(url);
-      }
-    },
+    onShare: () => visits ? visits.share(gallery.activeDay) : shareLink(gallery.activeDay),
     onToggleTopDown: () => {
       if (calendar.isOpen()) return;
       if (gallery.mode === 'topdown') {
@@ -181,6 +165,25 @@ async function bootstrap() {
     }
   });
 
+  const shareLink = async day => {
+      const info = formatDayInfo(day);
+      const url = `${window.location.origin}/${year}/${day}`;
+      const title = `${info.dayLabel} · ${info.dateLabel} ${year} — ${SITE_TITLE}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title, url });
+        } catch {
+          // Compartir cancelado
+        }
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        ui.flashShareLabel('Enlace copiado');
+      } catch {
+        ui.flashShareLabel(url);
+      }
+    };
   ui.photoStars.sync(textureManager);
   const callbacks = {
     onPhotoLoaded: (day, image) => ui.photoStars.tint(day, image),
@@ -206,6 +209,7 @@ async function bootstrap() {
       viewer.open(day, textureManager.getFullImageSrc(day), full);
     },
     onDetailChange: (day, isStep) => {
+      visits?.detail(day);
       if (!gallery.touring) ui.showDetail(day, isStep, textureManager.getCaption(day));
       setRoute(day);
       if (!countedPhotos.has(day) && textureManager.hasPhoto(day)) {
@@ -305,6 +309,7 @@ async function bootstrap() {
     refreshing = true;
     const changedDays = await textureManager.syncManifestChanges().finally(() => { refreshing = false; });
     ui.photoStars.sync(textureManager);
+    visits?.update();
     if (changedDays.length > 0 && gallery) {
       gallery.reloadChangedDays(changedDays);
     }
@@ -348,6 +353,32 @@ async function bootstrap() {
   } else ui.playIntroSequence();
   document.getElementById('startup-archive')?.remove();
   sendHit({ y: year });
+  // Las herramientas de visita no bloquean la entrada a la sala.
+  if (document.getElementById('visit-open')) import('./visits.js?v=48').then(({ initVisits }) => {
+    visits = initVisits({
+      year, catalog: textureManager, current: () => gallery.activeDay, linkShare: shareLink,
+      refresh: refreshGalleryIfChanged,
+      openDay(day) {
+        calendar.setView('sala');
+        gallery.setPaused(false);
+        if (gallery.mode === 'intro') {
+          pendingDay = day;
+          ui.enterGallery();
+        } else gallery.showDayFromCalendar(day);
+      },
+      async finale() {
+        try {
+          const { playFinale } = await import('./finale.js?v=48');
+          await playFinale(year, textureManager, () => gallery);
+        } catch (error) {
+          console.warn(error);
+          window.alert('No se pudo abrir el final del año. Vuelve a intentarlo.');
+        }
+      }
+    });
+    if (gallery.mode === 'detail') visits.detail(gallery.activeDay);
+    document.getElementById('visit-open').hidden = false;
+  }).catch(error => console.warn('Mi visita no está disponible.', error));
 }
 
 bootstrap().catch(error => {

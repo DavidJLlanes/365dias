@@ -1,0 +1,142 @@
+@font-face { font-family: "Cormorant Garamond"; font-weight: 300; src: url("/fonts/cormorant-garamond-latin-300-normal.woff2") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-weight: 500; src: url("/fonts/cormorant-garamond-latin-500-normal.woff2") format("woff2"); }
+
+.fotos-dialog {
+  box-sizing: border-box;
+  width: min(94vw, 520px);
+  max-width: none;
+  max-height: 92vh;
+  max-height: 92dvh;
+  margin: auto;
+  padding: clamp(22px, 4vw, 36px);
+  background: #10100f;
+  border: 1px solid #ffffff26;
+  color: #f4f0e8;
+  color-scheme: dark;
+  text-align: left;
+  font: 400 14px/1.45 Inter, sans-serif;
+  overscroll-behavior: contain;
+}
+.fotos-dialog::backdrop { background: #000c; }
+.fotos-dialog, .fotos-dialog * { cursor: auto !important; }
+.fotos-dialog :is(button,a,select) { cursor: pointer !important; }
+.fotos-dialog :is(button,select,a) {
+  color: inherit;
+  font: inherit;
+  padding: 11px 12px;
+  min-height: 44px;
+  text-decoration: none;
+  background: #1b1b19;
+  border: 1px solid #fff2;
+  border-radius: 3px;
+  text-align: center;
+}
+.fotos-dialog :is(button,a):hover { border-color: #dfc7a2; }
+.fotos-dialog :focus-visible { outline: 1px solid #dfc7a2; outline-offset: 3px; }
+.fotos-dialog button:disabled { opacity: .43; cursor: default !important; }
+.fotos-dialog .fd-primary { color: #151513; background: #f2ede4; }
+.fotos-dialog .fd-close { position: absolute; right: 10px; top: 8px; width: 44px; padding: 0; font-size: 24px; background: none; border: 0; }
+.fotos-dialog small { color: #d6bd99; font-size: 10px; letter-spacing: .24em; text-transform: uppercase; }
+.fotos-dialog h2 { font: 300 clamp(30px,5vw,41px)/1.07 "Cormorant Garamond", serif; margin: 10px 0 22px; }
+.fotos-dialog p { margin: 4px 0; font-size: 13px; color: #ccc7bd; }
+.fotos-dialog select { font-size: 16px; width: 100%; margin-top: 6px; text-align: left; }
+.cards-dialog { width: min(94vw, 700px); }
+.card-layout { display: flex; gap: 24px; align-items: center; }
+.card-options, .visit-list { display: grid; gap: 10px; flex: 1; min-width: 0; }
+.card-proof { width: 46%; }
+.card-proof canvas { width: 100%; max-height: 59vh; display: block; object-fit: contain; }
+.fotos-dialog [hidden], #download-original[hidden], #admin-cards[hidden] { display: none !important; }
+@media (max-width: 600px) {
+  .card-layout { display: block; }
+  .card-proof { width: 100%; margin-bottom: 16px; }
+  .card-proof canvas { max-height: 32vh; }
+}
+
+#visit-open, #visit-end, #visit-heart {
+  background: none;
+  color: #eee9df;
+  border: 0;
+  font: 400 11px var(--sans);
+  text-transform: uppercase;
+  letter-spacing: .17em;
+  min-height: 44px;
+  padding: 8px;
+  text-shadow: 0 1px 5px #000;
+  transition: opacity .55s;
+}
+#visit-open { position: fixed; z-index: 9003; top: max(16px, env(safe-area-inset-top)); right: 20px; }
+.hud-visible #visit-open { left: 50%; right: auto; transform: translateX(-50%); top: 16px; }
+#visit-end { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 12px; color: #dcc097; }
+#visit-heart { position: fixed; top: 22px; left: calc(50% + 50px); font-size: 24px; width: 44px; pointer-events: auto; }
+#visit-heart[aria-pressed=true] { color: #f0c897; }
+#detail-ui:not(.is-active) #visit-heart,
+body:has(#detail-ui.is-active, #topdown-ui.is-active, #proyecto:not([hidden]), #photo-viewer:not([hidden])) #visit-open,
+body.tour-playing #visit-open { display: none; }
+.contemplating #visit-open, #intro-overlay.is-hidden #visit-end { opacity: 0; pointer-events: none; }
+.visit-pair { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+#visit-photos:not(:empty) { display: grid; grid-template-columns: repeat(auto-fill, minmax(75px, 1fr)); gap: 6px; max-height: 33vh; overflow-y: auto; }
+#visit-photos button { font-size: 12px; padding: 5px; }
+#visit-photos img { width: 100%; aspect-ratio: 100/143; object-fit: cover; display: block; margin-bottom: 5px; }
+#visit-photos:not(:has(button)) { display: block; color: #c9c4ba; }
+#visit-list-title:empty, #visit-photos:empty { display: none; }
+#visit-birthday { margin: 3px 0; }
+#visit-birthday div { display: grid; grid-template-columns: 63px minmax(0,1fr) auto; gap: 6px; margin-top: 6px; }
+#visit-birthday input { min-width: 0; background: #1b1b19; padding: 6px; font-size: 16px; border: 1px solid #fff2; border-radius: 3px; }
+#visit-month { margin: 0; padding-inline: 5px; }
+#ending-text { margin: 16px 0; width: 100%; }
+@media (max-width: 640px) {
+  #visit-heart { top: 11px; left: calc(50% + 39px); }
+  #detail-ui .dp-share { transform: translateX(-64%); letter-spacing: .13em; }
+  .hud-visible #visit-open { top: 11px; left: 53%; font-size: 10px; letter-spacing: .08em; }
+  #visit-open, #visit-end { letter-spacing: .08em; font-size: 10px; }
+}
+
+#year-film {
+  position: fixed;
+  inset: 0;
+  background: #080807;
+  color: #f5f0e5;
+  border: none;
+  padding: 0;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  text-align: center;
+}
+#year-film, #year-film * { cursor: auto !important; }
+#year-film::backdrop { background: black; }
+#year-film canvas { display: block; width: 100%; height: 100%; }
+#year-film article, .film-status {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  width: min(86%, 740px);
+  max-height: 72%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-shadow: 0 2px 12px #000;
+}
+#year-film h2 { font: 300 clamp(30px,5.1vw,64px)/1.07 var(--serif); margin-bottom: 25px; }
+#year-film article p { white-space: pre-wrap; overflow-wrap: anywhere; font: 300 clamp(19px,2.4vw,25px)/1.46 var(--serif); }
+#year-film img { display: block; margin: 16px auto 0; width: min(280px, 70%); }
+#year-film small, .film-status, #year-film button {
+  font: 400 11px var(--sans); text-transform: uppercase; letter-spacing: .2em;
+}
+#year-film button {
+  cursor: pointer !important;
+  color: #f5f0e5;
+  border: 0;
+  min-height: 44px;
+  padding: 12px;
+  background: transparent;
+}
+#year-film nav { position: absolute; bottom: max(8px,env(safe-area-inset-bottom)); width: 100%; }
+#year-film .film-exit { position: absolute; top: max(10px,env(safe-area-inset-top)); right: 12px; font-size: 24px; }
+@media (prefers-reduced-motion: no-preference) {
+  #year-film article { animation: film-reveal 1.5s ease both; }
+}
+@keyframes film-reveal { from { opacity: 0; } to { opacity: 1; } }

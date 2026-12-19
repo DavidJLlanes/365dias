@@ -95,6 +95,7 @@
   <link rel="stylesheet" href="/css/proyecto.css?v=43" />
 
   <link rel="stylesheet" href="/css/gallery2d.css?v=47" />
+  <link rel="stylesheet" href="/css/visits.css?v=48" />
   <script type="importmap">
     {
       "imports": {
@@ -155,8 +156,34 @@
       </button>
       <nav id="intro-years" class="intro-years" aria-label="Años" hidden></nav>
     </div>
+    <button id="visit-end" hidden>Ver el final del año</button>
     <a id="intro-project-link" class="intro-project-link" href="/proyecto">El Proyecto</a>
   </section>
+
+  <button id="visit-open" hidden aria-haspopup="dialog">Mi visita</button>
+  <dialog id="visit-dialog" class="fotos-dialog" aria-labelledby="visit-title">
+    <button id="visit-close" class="fd-close" aria-label="Cerrar">×</button>
+    <small id="visit-year"></small>
+    <h2 id="visit-title">Mi visita</h2>
+    <div class="visit-list">
+      <button id="visit-finale" class="fd-primary" hidden>Ver el final del año</button>
+      <button id="visit-resume" hidden>Continuar visita</button>
+      <button id="visit-random">Sorpréndeme</button>
+      <div class="visit-pair"><button id="visit-new">Novedades</button><button id="visit-favorites">Favoritos</button></div>
+      <p id="visit-list-title"></p>
+      <div id="visit-photos"></div>
+      <form id="visit-birthday">
+        <label for="visit-day">Mi cumpleaños</label>
+        <div><input id="visit-day" type="number" inputmode="numeric" min="1" max="31" placeholder="Día" required>
+        <select id="visit-month" aria-label="Mes"></select><button>Ver foto</button></div>
+        <p id="visit-notice" role="status"></p>
+      </form>
+      <button id="visit-alerts">Activar avisos</button>
+      <p id="visit-alert-status" role="status">Un aviso cuando se publique una fotografía. Puedes desactivarlo aquí.</p>
+      <a href="/js/365Fotos.js" download="365Fotos.js">Widget para iPhone · Scriptable ↓</a>
+      <p>Abre el archivo en Scriptable y selecciona 365Fotos al editar el widget.</p>
+    </div>
+  </dialog>
 
   <!-- El Proyecto: retrato y texto del autor -->
   <section id="proyecto" class="pj" role="dialog" aria-modal="true" aria-labelledby="pj-name" aria-hidden="true" hidden inert>
@@ -210,9 +237,10 @@
 
         <section class="lg-sec">
           <h3>Privacidad</h3>
-          <p>Este sitio no tiene formularios, registros ni cuentas de usuario, y no recoge datos personales de quienes lo visitan.</p>
+          <p>No necesitas cuenta. Tus favoritos, el último día visto y la lista de publicaciones de tu visita anterior se guardan en este navegador. La consulta de cumpleaños se calcula en el dispositivo. Puedes borrar estos datos desde los ajustes del navegador.</p>
+          <p>Si activas los avisos, el servidor conserva la dirección de suscripción del navegador para enviar las novedades mediante su proveedor de notificaciones. Puedes cancelar la suscripción en «Mi visita».</p>
           <p>Para saber qué fotos interesan más, el servidor lleva un recuento anónimo de visitas por día y por foto, sin direcciones IP ni identificadores.</p>
-          <p>Como cualquier servidor web, el alojamiento puede registrar de forma técnica y temporal la dirección IP y el navegador, solo para la seguridad y el buen funcionamiento del sitio. Para mostrar la sala en 3D, el navegador descarga además algunas librerías de código abierto desde jsDelivr, que recibe la dirección IP para poder entregarlas. Ninguno de estos datos se usa para identificar a nadie ni se cede a terceros.</p>
+          <p>Como cualquier servidor web, el alojamiento puede registrar de forma técnica y temporal la dirección IP y el navegador, solo para la seguridad y el buen funcionamiento del sitio. Las librerías de la sala se sirven desde esta web.</p>
         </section>
 
         <section class="lg-sec">
@@ -340,6 +368,7 @@
       <p class="dp-caption" hidden></p>
     </div>
 
+    <button id="visit-heart" hidden aria-pressed="false" aria-label="Guardar en favoritos">♡</button>
     <button class="dp-share" type="button" aria-label="Compartir esta foto">Compartir</button>
 
     <button class="dp-nav prev" type="button" aria-label="Obra anterior">
@@ -465,6 +494,6 @@
     <div class="cursor-dot"><i></i></div>
   </div>
 
-  <script type="module" src="/js/main.js?v=47"></script>
+  <script type="module" src="/js/main.js?v=48"></script>
 </body>
 </html>

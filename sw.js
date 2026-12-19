@@ -79,3 +79,24 @@ self.addEventListener('fetch', (event) => {
   }
   // Nada de fuera del dominio: Three.js y GSAP se sirven desde /js/vendor
 });
+
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    let photo;
+    try {
+      const res = await fetch('/api/ultima', { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+      photo = (await res.json()).photo;
+    } catch {}
+    await self.registration.showNotification('365Fotos.es', {
+      body: photo ? 'Nueva fotografía · ' + photo.label + ' de ' + photo.year : 'Descubre las novedades de la exposición.',
+      icon: '/icons/icon-192.png', tag: '365-nueva-foto',
+      data: { path: photo?.url || '/' }
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const path = event.notification.data?.path || '/';
+  event.waitUntil(self.clients.openWindow(new URL(path, self.location.origin).href));
+});

@@ -224,7 +224,7 @@ async function writeJsonAtomic(filePath, data, pretty = true) {
   // Empieza por punto: nunca se sirve al público aunque esté en images/
   const tmp = tempPathFor(filePath);
   try {
-    await fsp.writeFile(tmp, JSON.stringify(data, null, pretty ? 2 : 0) + '\n', 'utf8');
+    await fsp.writeFile(tmp, JSON.stringify(data, null, pretty ? 2 : 0) + '\n', filePath === pushFile ? { encoding: 'utf8', mode: 0o600 } : 'utf8');
     await fsp.rename(tmp, filePath);
   } catch (err) {
     await fsp.unlink(tmp).catch(() => {});
@@ -389,9 +389,22 @@ async function scanAndSyncManifestNow(year) {
     manifest.captionsByDay = omit(captionsByDay);
   }
 
+  // Un día programado cuenta como nuevo desde que aparece en el manifest público.
+  const before = manifests.get(year)?.manifest;
+  const previous = before || await readJsonFile(path.join(dir, 'manifest.json'), {});
+  const published = manifest.availableDays.filter(d => !previous.filesByDay?.[d]);
+  manifest.publishedByDay = {};
+  for (const d of manifest.availableDays) {
+    manifest.publishedByDay[d] = previous.publishedByDay?.[d] ||
+      (published.includes(d) && previous.filesByDay ? now : Math.max(Number(yearSchedule[d]) || 0, timestampsByDay[d]));
+  }
+  if (manifest.availableDays.length === total) {
+    manifest.reflection = (await readJsonFile(reflectionFile(year), {})).text || '';
+  }
   await writeJsonAtomic(path.join(dir, 'manifest.json'), manifest);
   const entry = { manifest, full, sizesByDay, pending };
   manifests.set(year, entry);
+  if (published.length && previous.filesByDay) queuePush();
   return entry;
 }
 
@@ -824,6 +837,7 @@ async function handleApiPhotosList(res, year) {
       file,
       url: file ? adminImageUrl(`${file}?v=${updatedAt || 1}`, pending.has(d)) : null,
       thumbUrl: manifest.thumbsByDay[d] ? adminImageUrl(manifest.thumbsByDay[d], pending.has(d)) : null,
+      hasView: manifest.fullDays.includes(d),
       hasThumb: Boolean(manifest.thumbsByDay[d]),
       hasOg: Boolean(manifest.ogByDay[d]),
       original: originals.has(originalName(year, d)) ? originalName(year, d) : null,
@@ -842,6 +856,7 @@ async function handleApiPhotosList(res, year) {
     uploadedCount: manifest.availableDays.length,
     nextEmptyDay: nextEmptyDay || 1,
     todayDay: getTodayDayIndex(year),
+    reflection: (await readJsonFile(reflectionFile(year), {})).text || '',
     scheduledCount: pending.size,
     timeZone: TIME_ZONE,
     photos
@@ -1236,7 +1251,7 @@ function handleApiBackup(res) {
   const parts = ['images'];
   if (fs.existsSync(DATA_DIR)) parts.push('data');
   const stamp = todayIso();
-  const tar = spawn('tar', ['-czf', '-', '--exclude=*.tmp', '-C', ROOT_DIR, ...parts], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const tar = spawn('tar', ['-czf', '-', '--exclude=*.tmp', '--exclude=data/avisos.json', '-C', ROOT_DIR, ...parts], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   tar.stderr.on('data', (chunk) => {
     if (stderr.length < 2000) stderr += chunk;
@@ -1749,6 +1764,115 @@ function notFound(res) {
    Rutas
    -------------------------------------------------------------------------- */
 
+function reflectionFile(year) {
+  return path.join(DATA_DIR, 'reflexion-' + year + '.json');
+}
+
+function latestPublication() {
+  let latest = null;
+  for (const [year, { manifest }] of manifests) {
+    for (const day of manifest.availableDays) {
+      const time = manifest.publishedByDay[day];
+      if (latest && (time < latest.time || (time === latest.time && year * 1000 + day < latest.year * 1000 + latest.day))) continue;
+      latest = { year, day, time, label: formatDayInfo(year, day).fullLabel,
+        url: '/' + year + '/' + day,
+        image: '/' + manifest.filesByDay[day] + '?v=' + manifest.timestampsByDay[day] };
+    }
+  }
+  return latest;
+}
+
+// Web Push sin carga útil. El service worker consulta solo la última publicación pública.
+const pushFile = path.join(DATA_DIR, 'avisos.json');
+const pushLimits = new Map();
+let pushState, pushTimer;
+async function pushConfig() {
+  if (pushState) return pushState;
+  await fsp.mkdir(DATA_DIR, { recursive: true });
+  try {
+    pushState = JSON.parse(await fsp.readFile(pushFile, 'utf8'));
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    const pair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const pub = pair.publicKey.export({ format: 'jwk' });
+    const state = {
+      key: Buffer.concat([Buffer.of(4), Buffer.from(pub.x, 'base64url'), Buffer.from(pub.y, 'base64url')]).toString('base64url'),
+      privateKey: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+      endpoints: []
+    };
+    await writeJsonAtomic(pushFile, state);
+    pushState = state;
+  }
+  return pushState;
+}
+
+function allowedPush(endpoint) {
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== 'https:' || u.port || u.username || u.password || u.hash || u.pathname.length < 12) return false;
+    return ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com',
+      'push.services.mozilla.com', 'push.apple.com', 'push.services.mozilla.org'].includes(u.hostname)
+      || u.hostname.endsWith('.notify.windows.com') || u.hostname.endsWith('.push.apple.com');
+  } catch { return false; }
+}
+
+async function changePush(req, res, method) {
+  if (isCrossSiteWrite(req)) return sendJson(res, 403, { error: 'Origen no válido.' });
+  const ip = clientIp(req);
+  if ((pushLimits.get(ip) || 0) >= 20) return sendJson(res, 429, { error: 'Vuelve a intentarlo más tarde.' });
+  pushLimits.set(ip, (pushLimits.get(ip) || 0) + 1);
+  let endpoint;
+  try { endpoint = JSON.parse((await readRequestBody(req, 4096)).toString()).endpoint; } catch {}
+  if (typeof endpoint !== 'string' || !allowedPush(endpoint)) return sendJson(res, 400, { error: 'Servicio de avisos no compatible.' });
+  await serialized(async () => {
+    const state = await pushConfig();
+    const next = new Set(state.endpoints);
+    if (method === 'DELETE') next.delete(endpoint);
+    else next.add(endpoint);
+    if (next.size > 10000) return sendJson(res, 503, { error: 'Límite de avisos alcanzado.' });
+    await writeJsonAtomic(pushFile, { ...state, endpoints: [...next] });
+    state.endpoints = [...next];
+    sendJson(res, 200, { ok: true });
+  });
+}
+setInterval(() => pushLimits.clear(), 60000).unref();
+
+function queuePush() {
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => sendPush().catch(() => console.warn('No se pudieron enviar los avisos.')), 2000);
+  pushTimer.unref();
+}
+
+async function sendPush() {
+  if (!fs.existsSync(pushFile)) return;
+  const state = await serialized(pushConfig);
+  const auth = new Map(), expired = new Set();
+  const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  async function notify(endpoint) {
+    if (!allowedPush(endpoint)) return;
+    const aud = new URL(endpoint).origin;
+    if (!auth.has(aud)) {
+      const claims = { aud, exp: Math.floor(Date.now() / 1000) + 3600, sub: SITE_URL + '/proyecto' };
+      const token = encode({ typ: 'JWT', alg: 'ES256' }) + '.' + encode(claims);
+      const signature = crypto.sign('sha256', Buffer.from(token), {
+        key: state.privateKey, dsaEncoding: 'ieee-p1363'
+      }).toString('base64url');
+      auth.set(aud, 'vapid t=' + token + '.' + signature + ', k=' + state.key);
+    }
+    const response = await fetch(endpoint, { method: 'POST', redirect: 'error',
+      headers: { Authorization: auth.get(aud), TTL: '86400', Urgency: 'normal' },
+      signal: AbortSignal.timeout(10000) });
+    await response.body?.cancel();
+    if ([404, 410].includes(response.status)) expired.add(endpoint);
+  }
+  const targets = state.endpoints;
+  for (let i = 0; i < targets.length; i += 8) await Promise.allSettled(targets.slice(i, i + 8).map(notify));
+  if (expired.size) await serialized(async () => {
+    state.endpoints = state.endpoints.filter(url => !expired.has(url));
+    await writeJsonAtomic(pushFile, state);
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     await refreshCspInline();
@@ -1841,12 +1965,26 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      if (pathname === '/api/admin/reflexion' && method === 'PUT') {
+        const raw = await readRequestBody(req, 8192);
+        let text;
+        try { text = JSON.parse(raw.toString()).text; } catch {}
+        if (typeof text !== 'string' || text.length > 1200) return sendJson(res, 400, { error: 'Máximo 1200 caracteres.' });
+        await serialized(async () => {
+          await fsp.mkdir(DATA_DIR, { recursive: true });
+          await writeJsonAtomic(reflectionFile(year), { text: text.trim() });
+          await scanAndSyncManifest(year);
+          sendJson(res, 200, { ok: true });
+        });
+        return;
+      }
+
       if (pathname === '/api/admin/photos' && method === 'GET') {
         await handleApiPhotosList(res, year);
         return;
       }
 
-      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption|schedule|tour|original|bundle))?$/);
+      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption|schedule|tour|original|bundle|vista))?$/);
       if (photoMatch) {
         const day = Number.parseInt(photoMatch[1], 10);
         const sub = photoMatch[2] || null;
@@ -1856,6 +1994,9 @@ const server = http.createServer(async (req, res) => {
         }
         // El cuerpo se recibe antes de entrar en la cola: una subida lenta desde el móvil
         // no deja esperando al resto de cambios del panel
+        if (sub === 'vista' && method === 'GET') {
+          return await serveStaticFile(res, path.join(VIEWS, viewName(year, day)), method, false, 'private, no-store');
+        }
         if (sub === 'original' && (method === 'GET' || method === 'HEAD')) {
           const name = originalName(year, day);
           res.setHeader('Content-Disposition', 'attachment; filename="' + name + '"');
@@ -1916,6 +2057,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === '/api/ultima' && method === 'GET') return sendJson(res, 200, { photo: latestPublication() });
+    if (pathname === '/api/avisos') {
+      if (method === 'GET') {
+        const { key } = await serialized(pushConfig);
+        return sendJson(res, 200, { key });
+      }
+      if (method === 'POST' || method === 'DELETE') return await changePush(req, res, method);
+    }
     const viewMatch = pathname.match(/^\/api\/vista\/(\d{4})\/(\d{1,3})\.jpg$/);
     if (viewMatch && (method === 'GET' || method === 'HEAD')) {
       const year = Number(viewMatch[1]), day = Number(viewMatch[2]);

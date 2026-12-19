@@ -73,7 +73,7 @@ export class GalleryUI {
       if (!body.classList.contains('hud-visible')) return;
       timer = setTimeout(() => {
         if (body.classList.contains('hud-visible') &&
-            !document.querySelector('#tour[open], #calendar.is-open, #topdown-ui.is-active, #photo-viewer:not([hidden]), #proyecto:not([hidden]), button:focus-visible, a:focus-visible')) {
+            !document.querySelector('dialog[open], #calendar.is-open, #topdown-ui.is-active, #photo-viewer:not([hidden]), #proyecto:not([hidden]), button:focus-visible, a:focus-visible')) {
           body.classList.add('contemplating');
         }
       }, 5000);

@@ -1,3 +1,4 @@
+import { openCards } from './cards.js?v=48';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
 
@@ -107,6 +108,30 @@ class AdminApp {
     this.variantsRunning = false;
     setGalleryYear(this.year);
 
+    this.ending = document.getElementById('ending-text');
+    this.endingSave = document.getElementById('ending-save');
+    this.cards = document.getElementById('admin-cards');
+    this.cards.onclick = () => {
+      const photo = this.getSelectedPhotoInfo();
+      if (!photo?.hasPhoto) return;
+      openCards({ year: this.year, day: photo.day,
+        src: photo.hasView ? this.apiUrl('/api/admin/photos/' + photo.day + '/vista') : photo.url,
+        fallback: photo.url });
+    };
+    this.ending.oninput = () => { this.endingSave.disabled = false; };
+    this.endingSave.onclick = async () => {
+      const year = this.year;
+      this.endingSave.disabled = true;
+      try {
+        const res = await fetch(this.apiUrl('/api/admin/reflexion'), { method: 'PUT',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: this.ending.value }) });
+        if (!res.ok) throw new Error();
+        this.showToast('Reflexión de ' + year + ' guardada', 'ok');
+      } catch {
+        if (this.year === year) this.endingSave.disabled = false;
+        this.showToast('No se pudo guardar la reflexión', 'error');
+      }
+    };
     this.bindElements();
     this.bindEvents();
     this.loadPhotos(true).then(() => this.backfillVariants());
@@ -482,6 +507,12 @@ class AdminApp {
       this.renderYearSelect();
 
       this.photos = data.photos || [];
+      if (this.endingYear !== this.year || this.endingSave.disabled) {
+        this.endingYear = this.year;
+        this.ending.value = data.reflection || '';
+        this.endingSave.disabled = true;
+        document.getElementById('ending-title').textContent = 'El final de ' + this.year;
+      }
       this.nextEmptyDay = data.nextEmptyDay || 1;
       this.todayDay = data.todayDay || 1;
 
@@ -711,6 +742,7 @@ class AdminApp {
 
     this.selectedDayTitleEl.textContent = this.years.length > 1 ? `${info.fullLabel} ${this.year}` : info.fullLabel;
     this.resetDeletePhotoBtn();
+    this.cards.hidden = !info.hasPhoto;
     this.deletePhotoBtn.hidden = !info.hasPhoto;
     const link = document.getElementById('download-original');
     link.hidden = !info.original;
