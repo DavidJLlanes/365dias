@@ -89,7 +89,7 @@
   <link rel="preload" href="/fonts/cormorant-garamond-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/css/styles.css?v=42" />
   <link rel="stylesheet" href="/css/calendar.css?v=42" />
-  <link rel="stylesheet" href="/css/viewer.css?v=42" />
+  <link rel="stylesheet" href="/css/viewer.css?v=46" />
   <link rel="stylesheet" href="/css/premium.css?v=43" />
   <link rel="stylesheet" href="/css/tour.css?v=45" />
   <link rel="stylesheet" href="/css/proyecto.css?v=43" />
@@ -443,6 +443,11 @@
   <div id="photo-viewer" role="dialog" aria-modal="true" aria-label="Foto a pantalla completa" aria-hidden="true" hidden inert>
     <div class="pv-bg"></div>
     <img class="pv-img" alt="" decoding="async" draggable="false" />
+    <div class="pv-zoom" hidden>
+      <button type="button" aria-label="Alejar" data-zoom="out">−</button>
+      <button type="button" aria-label="Ajustar fotografía" data-zoom="fit">100 %</button>
+      <button type="button" aria-label="Acercar" data-zoom="in">+</button>
+    </div>
     <button class="dp-close-btn pv-close" type="button" aria-label="Cerrar pantalla completa">
       <span class="close-line l1"></span>
       <span class="close-line l2"></span>
@@ -458,6 +463,6 @@
     <div class="cursor-dot"><i></i></div>
   </div>
 
-  <script type="module" src="/js/main.js?v=45"></script>
+  <script type="module" src="/js/main.js?v=46"></script>
 </body>
 </html>

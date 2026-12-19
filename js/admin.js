@@ -27,6 +27,56 @@ async function readJson(res) {
   }
 }
 
+// El recorte solo afecta al marco. El archivo y el visor parten de la foto entera.
+async function fullJpeg(image, maxSide, quality, rotation = 0) {
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = rotation % 180 ? h : w;
+  canvas.height = rotation % 180 ? w : h;
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('No hay memoria para preparar el JPG completo.');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(rotation * Math.PI / 180);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, -w / 2, -h / 2, w, h);
+    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (jpeg?.type !== 'image/jpeg') throw new Error('No se pudo crear el JPG completo. Prueba con un JPEG original.');
+    return jpeg;
+  } finally {
+    canvas.width = canvas.height = 1;
+  }
+}
+
+async function uploadBundle(url, source, image, rotation, crop, progress) {
+  const header = new Uint8Array(await source.slice(0, 3).arrayBuffer());
+  const jpeg = header[0] === 255 && header[1] === 216 && header[2] === 255;
+  const original = jpeg ? source : await fullJpeg(image, Infinity, 1);
+  const view = await fullJpeg(image, 4096, 0.94, rotation);
+  const bundle = new Blob([original, view, crop]);
+  const params = new URLSearchParams({ original: original.size, view: view.size, crop: crop.size });
+  const chunk = 896 * 1024;
+  for (let offset = 0; offset < bundle.size; offset += chunk) {
+    params.set('offset', offset);
+    const res = await fetch(url + '&' + params, {
+      method: 'POST', body: bundle.slice(offset, offset + chunk, 'application/octet-stream')
+    });
+    const data = await readJson(res);
+    if (!res.ok) throw new Error(data.error || 'No se pudo guardar el original.');
+    if (data.ok && offset + chunk >= bundle.size) return data;
+    if (!data.id || data.offset !== offset + chunk) throw new Error('Subida incompleta. Inténtalo de nuevo.');
+    params.set('id', data.id);
+    progress(Math.floor(100 * data.offset / bundle.size));
+  }
+  throw new Error('Falta la confirmación del servidor.');
+}
+
 class AdminApp {
   constructor() {
     this.photos = [];
@@ -177,9 +227,18 @@ class AdminApp {
     this.chooseFileBtn.addEventListener('click', () => this.photoFileInputEl.click());
     this.replaceFileBtn.addEventListener('click', () => this.photoFileInputEl.click());
 
-    this.editExistingBtn.addEventListener('click', () => {
+    this.editExistingBtn.addEventListener('click', async () => {
       const photo = this.getSelectedPhotoInfo();
-      if (photo?.url) {
+      if (photo?.original) {
+        try {
+          const res = await fetch(this.apiUrl(`/api/admin/photos/${photo.day}/original`), { cache: 'no-store' });
+          if (!res.ok) throw new Error();
+          const source = await res.blob();
+          if (photo === this.getSelectedPhotoInfo()) await this.loadImageFile(source);
+        } catch {
+          this.showToast('No se pudo abrir el original.', 'error');
+        }
+      } else if (photo?.url) {
         this.loadImageFromUrl(photo.url);
       }
     });
@@ -653,6 +712,14 @@ class AdminApp {
     this.selectedDayTitleEl.textContent = this.years.length > 1 ? `${info.fullLabel} ${this.year}` : info.fullLabel;
     this.resetDeletePhotoBtn();
     this.deletePhotoBtn.hidden = !info.hasPhoto;
+    const link = document.getElementById('download-original');
+    link.hidden = !info.original;
+    if (info.original) {
+      link.href = this.apiUrl(`/api/admin/photos/${info.day}/original`);
+      link.download = info.original;
+      link.textContent = 'Descargar ' + info.original;
+    } else link.removeAttribute('href');
+    this.editExistingBtn.textContent = info.original ? 'Recortar desde el original' : 'Recortar foto actual';
     this.tourPick.checked = Boolean(info.tour);
     this.captionBlockEl.hidden = !info.hasPhoto;
     this.captionInputEl.value = info.caption || '';
@@ -681,7 +748,7 @@ class AdminApp {
       this.uploadBtn.textContent = `Guardar foto en el ${info.dayLabel} · ${info.dateLabel}`;
       this.dropTitleEl.textContent = 'Arrastra una foto aquí';
       this.existingBgPreviewEl.hidden = true;
-      this.editExistingBtn.hidden = true;
+      this.editExistingBtn.hidden = !info.original;
     }
   }
 
@@ -694,11 +761,12 @@ class AdminApp {
   }
 
   async loadImageFile(file) {
+    if (this.isUploading) return;
     try {
       const loaded = await decodeImageFile(file);
       const w = loaded.naturalWidth || loaded.width;
       const h = loaded.naturalHeight || loaded.height;
-      this.setLoadedSource(loaded, w, h);
+      this.setLoadedSource(loaded, w, h, file);
     } catch {
       this.showToast('No se pudo leer ese archivo de imagen.', 'error');
     }
@@ -722,7 +790,8 @@ class AdminApp {
     });
   }
 
-  setLoadedSource(img, width, height) {
+  setLoadedSource(img, width, height, file = null) {
+    this.sourceFile = file;
     // Con una foto nueva, la programación se guarda junto con ella
     this.publishSaveBtn.hidden = true;
     if (this.sourceImage && typeof this.sourceImage.close === 'function') {
@@ -759,6 +828,8 @@ class AdminApp {
       this.sourceImage.close();
     }
     this.sourceImage = null;
+    this.sourceFile = null;
+    this.sourcePyramid = null;
     this.sourceWidth = 0;
     this.sourceHeight = 0;
     this.rotation = 0;
@@ -957,7 +1028,11 @@ class AdminApp {
     this.isUploading = true;
     this.uploadBtn.disabled = true;
     const prevLabel = this.uploadBtn.textContent;
-    this.uploadBtn.textContent = 'Optimizando y subiendo WebP...';
+    this.uploadBtn.textContent = 'Preparando fotografía…';
+    this.yearSelectEl.disabled = true;
+    const source = this.sourceFile;
+    const image = this.sourceImage;
+    const rotation = this.rotation;
 
     const targetDay = this.selectedDay;
     const wasEmpty = !this.getSelectedPhotoInfo()?.hasPhoto;
@@ -972,18 +1047,20 @@ class AdminApp {
         throw new Error('La hora programada ha pasado mientras se preparaba la foto. Elige una futura o usa «Publicar ahora».');
       }
 
-      const uploadUrl = this.apiUrl(`/api/admin/photos/${targetDay}`) + (publishAt ? `&publishAt=${publishAt}` : '');
-      const res = await fetch(uploadUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'image/webp'
-        },
-        body: blob
-      });
-
-      const result = await readJson(res);
-      if (!res.ok) {
-        throw new Error(result.error || 'Error al guardar la fotografía');
+      const path = '/api/admin/photos/' + targetDay + (source ? '/bundle' : '');
+      const uploadUrl = this.apiUrl(path) + (publishAt ? '&publishAt=' + publishAt : '');
+      let result;
+      if (source) {
+        result = await uploadBundle(uploadUrl, source, image, rotation, blob, percent => {
+          this.uploadBtn.textContent = 'Guardando original y copias · ' + percent + ' %';
+        });
+      } else {
+        // Las fotos antiguas solo tienen el recorte. No inventar un original.
+        const res = await fetch(uploadUrl, {
+          method: 'POST', headers: { 'Content-Type': 'image/webp' }, body: blob
+        });
+        result = await readJson(res);
+        if (!res.ok) throw new Error(result.error || 'Error al guardar la fotografía');
       }
 
       // Miniatura e imagen para compartir a partir de la misma foto recortada
@@ -1019,6 +1096,7 @@ class AdminApp {
       this.uploadBtn.textContent = prevLabel;
       this.showToast(err.message || 'Error al subir la fotografía', 'error');
     } finally {
+      this.yearSelectEl.disabled = false;
       this.isUploading = false;
     }
   }

@@ -4,7 +4,7 @@ import { Gallery3D } from './gallery3d.js?v=45';
 import { PaintingTextureManager } from './textures.js?v=44';
 import { GalleryUI } from './ui.js?v=45';
 import { CalendarView } from './calendar.js?v=42';
-import { PhotoViewer } from './viewer.js?v=42';
+import { PhotoViewer } from './viewer.js?v=46';
 import { initCustomCursor } from './cursor.js?v=42';
 import { ProjectPage } from './proyecto.js?v=42';
 import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear, readBoot } from './config.js?v=42';
@@ -165,7 +165,9 @@ async function bootstrap() {
     onPaintingFullscreen: (day) => {
       if (viewer.isOpen()) return;
       audio.playEffect('click');
-      viewer.open(day, textureManager.getFullImageSrc(day));
+      const full = textureManager.manifest.fullDays?.includes(day)
+        ? '/api/vista/' + year + '/' + day + '.jpg' : null;
+      viewer.open(day, textureManager.getFullImageSrc(day), full);
     },
     onDetailChange: (day, isStep) => {
       if (!gallery.touring) ui.showDetail(day, isStep, textureManager.getCaption(day));

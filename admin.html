@@ -187,6 +187,12 @@
             <div id="resolution-note" class="resolution-note" hidden></div>
           </div>
 
+          <div class="control-block">
+            <div class="control-label">Archivo privado</div>
+            <p class="publish-note">El JPG completo se guarda con la fecha del marco. Otra foto para ese día sustituirá el original. Si retiras la publicación, el JPG se conserva.</p>
+            <a id="download-original" class="btn btn-secondary btn-sm" hidden download></a>
+          </div>
+
           <div id="publish-block" class="control-block publish-block">
             <div class="control-header">
               <label for="publish-mode">Publicación</label>
@@ -315,7 +321,7 @@
       </div>
       <div class="insights-block">
         <h2 class="insights-title">Copia de seguridad</h2>
-        <p class="insights-note">Descarga todas las fotos, textos y visitas en un solo archivo.</p>
+        <p class="insights-note">Descarga los originales, las copias de la galería, los textos y las visitas en un solo archivo.</p>
         <a class="btn btn-secondary" href="/api/admin/backup" download>Descargar copia</a>
         <p id="variants-status" class="insights-note" hidden></p>
       </div>
@@ -324,6 +330,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=18"></script>
+  <script type="module" src="/js/admin.js?v=19"></script>
 </body>
 </html>

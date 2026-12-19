@@ -38,6 +38,16 @@ Cada año tiene su propia sala. Las fotos de 2027 (el primer año) están en `im
 - nginx debe pasar todas las rutas a Node (no solo `/`), para que funcionen `/2027/123`, `/archivo` y `/rss.xml`.
 - En el `location` de nginx conviene `proxy_set_header X-Real-IP $remote_addr;` y `proxy_set_header X-Forwarded-Proto $scheme;`: así el freno de intentos de contraseña del panel cuenta por IP real y se envía HSTS.
 
+## Originales y visor
+
+El panel guarda todas las fechas y todos los años en una única carpeta privada `data/originales/`. El nombre corresponde al día asignado al marco, por ejemplo `01-enero-2027.jpg` o `29-febrero-2028.jpg`. Un JPEG conserva sus bytes y metadatos. El resto de formatos se convierte a JPEG a resolución completa sobre fondo negro. El archivo admite hasta 128 MiB por original.
+
+La sala usa el recorte vertical. El visor carga bajo demanda una copia completa de hasta 4096 px de lado mayor, sin ampliar la fuente ni copiar los metadatos del archivo. Esta versión se guarda en `data/vistas/`. La rueda, el doble clic, los botones y el gesto de pinza controlan el zoom. Las fotos antiguas conservan el encuadre disponible hasta que se vuelva a subir la fuente.
+
+En el panel se puede descargar el original y volver a recortarlo. Retirar una publicación mantiene el archivo privado. Subir otra foto al mismo día sustituye el JPG de esa fecha. Las copias que incluyen `data/` guardan también los originales y las vistas.
+
+Para desplegar, actualiza el servidor y el panel juntos y reinicia Node. Conserva los directorios `data/` e `images/` y permite a Node escribir en ambos. El proxy debe pasar las solicitudes a Node y mantener privado `data/`. Las fotos se envían en bloques de 896 KiB.
+
 ## Miniaturas, textos y borrado (`/admin`)
 
 - Al guardar una foto, el panel genera también una miniatura (`thumbs/`, 200 × 286) para la vista cenital y el archivo, y una imagen para compartir (`og/`, 1200 × 630). Las fotos subidas antes se completan solas al abrir el panel.

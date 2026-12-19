@@ -23,6 +23,9 @@ export class PhotoViewer {
     this.day = null;
     this.state = 'closed'; // 'closed' | 'opening' | 'open' | 'closing'
     this.anims = [];
+    this.zoomBar = this.root.querySelector('.pv-zoom');
+    this.pointers = new Map();
+    this.bindZoom();
 
     this.closeBtn.addEventListener('click', () => {
       this.audio?.playEffect('click');
@@ -30,6 +33,10 @@ export class PhotoViewer {
     });
     window.addEventListener('keydown', (e) => {
       if (this.state === 'closed') return;
+      if (['+', '=', '-', '0'].includes(e.key) && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        this.zoomTo(e.key === '0' ? 1 : this.scale * (e.key === '-' ? 0.67 : 1.5));
+      }
       if (e.code === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -37,8 +44,78 @@ export class PhotoViewer {
       }
     }, true);
     window.addEventListener('resize', () => {
-      if (this.state === 'open') this.placeAt(this.targetRect());
+      if (this.state === 'open') this.resetZoom();
     });
+  }
+
+  bindZoom() {
+    this.zoomBar.addEventListener('click', e => {
+      const action = e.target.dataset.zoom;
+      if (action) this.zoomTo(action === 'fit' ? 1 : this.scale * (action === 'in' ? 1.5 : 1 / 1.5));
+    });
+    this.bindZoomImage();
+  }
+
+  useFullImage(high) {
+    // Reutiliza el elemento decodificado para evitar otra descarga con no-store.
+    high.className = this.img.className;
+    high.alt = this.img.alt;
+    high.draggable = false;
+    this.img.replaceWith(high);
+    this.img = high;
+    this.bindZoomImage();
+  }
+
+  bindZoomImage() {
+    this.img.addEventListener('wheel', e => {
+      e.preventDefault();
+      this.zoomTo(this.scale * Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY);
+    }, { passive: false });
+    this.img.addEventListener('dblclick', e => this.zoomTo(this.scale > 1 ? 1 : 2, e.clientX, e.clientY));
+    const measure = () => {
+      const [a, b = a] = this.pointers.values();
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
+    this.img.addEventListener('pointerdown', e => {
+      if (this.state !== 'open' || e.button !== 0) return;
+      this.img.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    this.img.addEventListener('pointermove', e => {
+      if (!this.pointers.has(e.pointerId)) return;
+      const prev = measure();
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = measure();
+      const factor = prev.distance ? now.distance / prev.distance : 1;
+      this.zoomTo(this.scale * factor, prev.x, prev.y, now.x - prev.x, now.y - prev.y);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      this.img.addEventListener(type, e => this.pointers.delete(e.pointerId));
+    }
+  }
+
+  resetZoom() {
+    this.pointers.clear();
+    this.scale = 1;
+    this.zoomBar.querySelector('[data-zoom=fit]').textContent = '100 %';
+    this.placeAt(this.targetRect());
+  }
+
+  zoomTo(value, x = innerWidth / 2, y = innerHeight / 2, dx = 0, dy = 0) {
+    if (this.state !== 'open') return;
+    const base = this.targetRect();
+    const rect = this.img.getBoundingClientRect();
+    const next = Math.min(8, Math.max(1, value));
+    const factor = next / this.scale;
+    this.scale = next;
+    const width = base.width * next, height = base.height * next;
+    const bound = (v, size, viewport) => Math.min(0, Math.max(viewport - size, v));
+    this.placeAt({
+      width, height,
+      left: width <= innerWidth ? (innerWidth - width) / 2 : bound(x + dx - (x - rect.left) * factor, width, innerWidth),
+      top: next === 1 ? base.top : height <= innerHeight ? (innerHeight - height) / 2 : bound(y + dy - (y - rect.top) * factor, height, innerHeight)
+    });
+    this.zoomBar.querySelector('[data-zoom=fit]').textContent = Math.round(next * 100) + ' %';
   }
 
   isOpen() {
@@ -98,10 +175,14 @@ export class PhotoViewer {
     return a;
   }
 
-  async open(day, src) {
+  async open(day, src, full = null) {
     if (this.state !== 'closed') return;
     this.state = 'opening';
     this.day = day;
+    const request = this.request = {};
+    let high = full ? new Image() : null;
+    if (high) high.src = full;
+    const ready = high ? high.decode().then(() => true, () => false) : Promise.resolve(false);
 
     if (this.img.getAttribute('src') !== src) {
       this.img.src = src;
@@ -112,8 +193,12 @@ export class PhotoViewer {
     } catch {
       // Se anima igualmente
     }
-    if (this.state !== 'opening') return;
+    if (this.state !== 'opening' || this.request !== request) return;
 
+    if (high && high.complete && high.naturalWidth) {
+      this.useFullImage(high);
+      high = null;
+    }
     const to = this.targetRect();
     const from = this.getSourceRect?.(day) || {
       left: to.left + to.width * 0.1,
@@ -148,12 +233,28 @@ export class PhotoViewer {
     }
     if (this.state === 'opening') {
       this.state = 'open';
+      this.resetZoom();
+      this.zoomBar.hidden = false;
+      if (high) ready.then(ok => {
+        if (!ok || this.request !== request || this.state !== 'open') return;
+        const zoom = this.scale;
+        this.useFullImage(high);
+        this.resetZoom();
+        if (zoom > 1) this.zoomTo(zoom);
+      });
       this.closeBtn.focus({ preventScroll: true });
     }
   }
 
   async close() {
     if (this.state === 'closed' || this.state === 'closing') return;
+    this.request = null;
+    this.zoomBar.hidden = true;
+    this.pointers.clear();
+    if (this.root.hidden) {
+      this.state = 'closed';
+      return;
+    }
     this.state = 'closing';
     // La sala vuelve a dibujarse antes de que empiece a verse
     this.onBeforeClose?.(this.day);
@@ -185,6 +286,7 @@ export class PhotoViewer {
     this.state = 'closed';
     this.root.classList.remove('is-open');
     this.root.hidden = true;
+    this.img.removeAttribute('src');
     this.root.inert = true;
     this.root.setAttribute('aria-hidden', 'true');
     this.onClosed?.(this.day);
