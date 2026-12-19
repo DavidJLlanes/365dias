@@ -293,22 +293,22 @@ export class PaintingTextureManager {
     return this.manifest?.captionsByDay?.[dayIndex] || '';
   }
 
-  getImageUrlForDay(dayIndex) {
+  getImageUrlForDay(dayIndex, manifest = this.manifest) {
     const padded = String(dayIndex).padStart(4, '0');
-    const ts = this.manifest?.timestampsByDay?.[dayIndex] || '';
+    const ts = manifest?.timestampsByDay?.[dayIndex] || '';
     const suffix = ts ? `?v=${ts}` : '';
-    const ext = this.manifest?.extension || 'webp';
+    const ext = manifest?.extension || 'webp';
 
-    if (this.manifest?.filesByDay?.[dayIndex]) {
-      return `/${this.manifest.filesByDay[dayIndex]}${suffix}`;
+    if (manifest?.filesByDay?.[dayIndex]) {
+      return `/${manifest.filesByDay[dayIndex]}${suffix}`;
     }
-    if (this.manifest?.mode === 'all') {
+    if (manifest?.mode === 'all') {
       return `${yearImagesBase()}/${padded}.${ext}${suffix}`;
     }
     if (
-      this.manifest?.mode === 'custom' &&
-      Array.isArray(this.manifest.availableDays) &&
-      this.manifest.availableDays.includes(dayIndex)
+      manifest?.mode === 'custom' &&
+      Array.isArray(manifest.availableDays) &&
+      manifest.availableDays.includes(dayIndex)
     ) {
       return `${yearImagesBase()}/${padded}.${ext}${suffix}`;
     }
@@ -355,10 +355,8 @@ export class PaintingTextureManager {
       const changedDays = [];
       for (let d = 1; d <= this.total; d++) {
         if (
-          prev.filesByDay?.[d] !== next.filesByDay?.[d] ||
-          prev.timestampsByDay?.[d] !== next.timestampsByDay?.[d] ||
-          prev.thumbsByDay?.[d] !== next.thumbsByDay?.[d] ||
-          prev.mode !== next.mode
+          this.getImageUrlForDay(d, prev) !== this.getImageUrlForDay(d, next) ||
+          prev.thumbsByDay?.[d] !== next.thumbsByDay?.[d]
         ) {
           changedDays.push(d);
           this.disposeDay(d);

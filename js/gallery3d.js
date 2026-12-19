@@ -2,7 +2,7 @@ import { createDust, createReflections, museumGlass, roomLight } from './atmosph
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { GALLERY_CONFIG, formatDayInfo, stepDayByDays, stepDayByMonths } from './config.js?v=42';
-import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=42';
+import { createOpeningTitleTexture, createPillarGlowTexture } from './textures.js?v=44';
 import { createGallerySpotlights } from './spotlights.js?v=43';
 import { createGalleryCeiling } from './ceiling.js?v=42';
 import { createFloorMaterial, createWallMaterial, getActiveFinish } from './finishes.js?v=43';
@@ -385,7 +385,10 @@ export class Gallery3D {
     const generation = item.generation || 0;
     return this.textureManager.loadDayTexture(dayIndex, quality).then((tex) => {
       if (generation !== (item.generation || 0) || item.level >= want) return;
-      if (!tex.isCanvasTexture) this.reflections.set(dayIndex, tex.image);
+      if (!tex.isCanvasTexture) {
+        this.reflections.set(dayIndex, tex.image);
+        this.callbacks.onPhotoLoaded?.(dayIndex, tex.image);
+      }
       item.artMat.map = tex;
       item.artMat.color.setHex(0xffffff);
       item.artMat.needsUpdate = true;

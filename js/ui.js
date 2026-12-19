@@ -1,3 +1,4 @@
+import { PhotoStars } from "./photo-stars.js?v=44";
 import { GALLERY_CONFIG, formatDayInfo } from './config.js?v=42';
 
 /**
@@ -10,6 +11,7 @@ export class GalleryUI {
 
     this.loaderOverlay = document.getElementById('loader-overlay');
     this.starfieldCanvas = document.getElementById('starfield-canvas');
+    this.photoStars = new PhotoStars(GALLERY_CONFIG.year, GALLERY_CONFIG.totalDays);
     this.introOverlay = document.getElementById('intro-overlay');
     this.introEnterBtn = document.getElementById('intro-enter-btn');
     this.siteLogo = document.getElementById('site-logo');
@@ -194,6 +196,7 @@ export class GalleryUI {
         ctx.fillRect(x, y, d.size * zoom, d.size * zoom);
       }
 
+      this.photoStars.draw(ctx, w, h, t, travel);
       ctx.restore();
     };
 

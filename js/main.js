@@ -1,7 +1,7 @@
 import { AudioEngine } from './audio.js?v=42';
-import { Gallery3D } from './gallery3d.js?v=43';
-import { PaintingTextureManager } from './textures.js?v=42';
-import { GalleryUI } from './ui.js?v=43';
+import { Gallery3D } from './gallery3d.js?v=44';
+import { PaintingTextureManager } from './textures.js?v=44';
+import { GalleryUI } from './ui.js?v=44';
 import { CalendarView } from './calendar.js?v=42';
 import { PhotoViewer } from './viewer.js?v=42';
 import { initCustomCursor } from './cursor.js?v=42';
@@ -144,7 +144,9 @@ async function bootstrap() {
     }
   });
 
+  ui.photoStars.sync(textureManager);
   gallery = new Gallery3D(appContainer, textureManager, {
+    onPhotoLoaded: (day, image) => ui.photoStars.tint(day, image),
     onDayChange: (day) => {
       ui.updateDayCounter(day);
     },
@@ -224,12 +226,21 @@ async function bootstrap() {
   // La sala deja de dibujarse solo cuando el calendario la tapa por completo
   calendar.onCovered = () => gallery.setPaused(true);
 
+  let refreshing = false;
   const refreshGalleryIfChanged = async () => {
-    const changedDays = await textureManager.syncManifestChanges();
+    if (refreshing) return;
+    refreshing = true;
+    const changedDays = await textureManager.syncManifestChanges().finally(() => { refreshing = false; });
+    ui.photoStars.sync(textureManager);
     if (changedDays.length > 0 && gallery) {
       gallery.reloadChangedDays(changedDays);
     }
   };
+
+  // Una portada abierta también recibe las publicaciones programadas.
+  setInterval(() => {
+    if (!document.hidden && gallery.mode === 'intro' && !ui.introOverlay.inert) refreshGalleryIfChanged();
+  }, 60000);
 
   window.addEventListener('focus', refreshGalleryIfChanged);
   document.addEventListener('visibilitychange', () => {
