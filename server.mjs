@@ -318,6 +318,7 @@ async function scanAndSyncManifestNow(year) {
   const thumbs = await listDayFiles(path.join(dir, 'thumbs'), ['.webp']);
   const ogs = await listDayFiles(path.join(dir, 'og'), ['.jpg']);
   const captions = await readJsonFile(path.join(dir, 'captions.json'), {});
+  const picks = await readJsonFile(tourFile(year), {});
   const yearSchedule = (await loadSchedule())[String(year)] || {};
   const now = Date.now();
 
@@ -359,6 +360,7 @@ async function scanAndSyncManifestNow(year) {
     mode: availableDays.length > 0 ? 'custom' : 'placeholder',
     extension: 'webp',
     availableDays,
+    tourDays: availableDays.filter(d => picks[d] === true),
     filesByDay,
     timestampsByDay,
     thumbsByDay,
@@ -374,6 +376,7 @@ async function scanAndSyncManifestNow(year) {
     const omit = (obj) => Object.fromEntries(Object.entries(obj).filter(([d]) => !pending.has(Number(d))));
     manifest.availableDays = availableDays.filter((d) => !pending.has(d));
     manifest.mode = manifest.availableDays.length > 0 ? 'custom' : 'placeholder';
+    manifest.tourDays = full.tourDays.filter(d => !pending.has(d));
     manifest.filesByDay = omit(filesByDay);
     manifest.timestampsByDay = omit(timestampsByDay);
     manifest.thumbsByDay = omit(thumbsByDay);
@@ -817,6 +820,7 @@ async function handleApiPhotosList(res, year) {
       thumbUrl: manifest.thumbsByDay[d] ? adminImageUrl(manifest.thumbsByDay[d], pending.has(d)) : null,
       hasThumb: Boolean(manifest.thumbsByDay[d]),
       hasOg: Boolean(manifest.ogByDay[d]),
+      tour: manifest.tourDays.includes(d),
       caption: manifest.captionsByDay[d] || '',
       sizeBytes: sizesByDay[d] || 0,
       updatedAt,
@@ -857,6 +861,20 @@ async function removeDayImageFiles(year, day) {
     await removeIfExists(path.join(dir, `${pad4(day)}${ext}`));
   }
   await removeDayVariants(year, day);
+}
+
+function tourFile(year) {
+  return path.join(DATA_DIR, 'paseo-' + year + '.json');
+}
+
+async function writeTourPick(year, day, selected) {
+  const file = tourFile(year);
+  const picks = await readJsonFile(file, {});
+  if (!selected && !picks[day]) return;
+  if (selected) picks[day] = true;
+  else delete picks[day];
+  await fsp.mkdir(DATA_DIR, { recursive: true });
+  await writeJsonAtomic(file, picks);
 }
 
 async function writeCaption(year, day, text) {
@@ -1034,6 +1052,7 @@ async function handleApiSchedule(body, res, year, day) {
 async function handleApiPhotoDelete(res, year, day) {
   await removeDayImageFiles(year, day);
   await writeCaption(year, day, '');
+  await writeTourPick(year, day, false);
   await setPublishAt(year, day, null);
   const { full: manifest } = await scanAndSyncManifest(year);
   sendJson(res, 200, {
@@ -1719,7 +1738,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption|schedule))?$/);
+      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption|schedule|tour))?$/);
       if (photoMatch) {
         const day = Number.parseInt(photoMatch[1], 10);
         const sub = photoMatch[2] || null;
@@ -1732,6 +1751,26 @@ const server = http.createServer(async (req, res) => {
         if (!sub && (method === 'POST' || method === 'PUT')) {
           const body = await readRequestBody(req, MAX_UPLOAD_BYTES);
           await serialized(() => handleApiPhotoUpload(body, res, year, day, reqUrl.searchParams.get('publishAt')));
+          return;
+        }
+        if (sub === 'tour' && method === 'PUT') {
+          const body = await readRequestBody(req, 256);
+          let selected;
+          try { selected = JSON.parse(body.toString('utf8'))?.selected; } catch {}
+          if (typeof selected !== 'boolean') {
+            sendJson(res, 400, { error: 'Selección no válida.' });
+            return;
+          }
+          await serialized(async () => {
+            const { full } = await getManifest(year);
+            if (!full.filesByDay[day]) {
+              sendJson(res, 404, { error: 'Este día no tiene fotografía.' });
+              return;
+            }
+            await writeTourPick(year, day, selected);
+            await scanAndSyncManifest(year);
+            sendJson(res, 200, { ok: true, selected });
+          });
           return;
         }
         if (sub === 'schedule' && (method === 'POST' || method === 'PUT')) {

@@ -717,7 +717,7 @@ export class Gallery3D {
     });
   }
 
-  openDetail(dayIndex, isStep = false) {
+  openDetail(dayIndex, isStep = false, tourSeconds = null) {
     const total = GALLERY_CONFIG.totalDays;
     const clamped = ((dayIndex - 1) % total + total) % total + 1;
     this.activeDay = clamped;
@@ -735,8 +735,8 @@ export class Gallery3D {
       targetYaw: -theta,
       targetFov: this.detailFov,
       // Desde lejos el viaje es más largo: algo más de tiempo para que sea igual de suave
-      duration: isStep ? 0.82 : 1.1 + Math.min(1.3, travel / 160),
-      ease: isStep || travel <= 30 ? 'power3.out' : 'power2.inOut',
+      duration: tourSeconds ?? (isStep ? 0.82 : 1.1 + Math.min(1.3, travel / 160)),
+      ease: tourSeconds !== null ? 'sine.inOut' : (isStep || travel <= 30 ? 'power3.out' : 'power2.inOut'),
       straight: !isStep && travel > 30
     });
 

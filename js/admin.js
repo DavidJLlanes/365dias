@@ -122,6 +122,7 @@ class AdminApp {
     this.toastEl = document.getElementById('toast');
 
     this.yearSelectEl = document.getElementById('year-select');
+    this.tourPick = document.getElementById('tour-pick');
     this.captionBlockEl = document.getElementById('caption-block');
     this.captionInputEl = document.getElementById('caption-input');
     this.captionCountEl = document.getElementById('caption-count');
@@ -332,6 +333,27 @@ class AdminApp {
       this.captionSaveBtn.disabled = this.captionInputEl.value.trim() === current;
     });
 
+    this.tourPick.addEventListener('change', async () => {
+      const day = this.selectedDay;
+      const year = this.year;
+      const selected = this.tourPick.checked;
+      this.tourPick.disabled = true;
+      try {
+        const res = await fetch(this.apiUrl(`/api/admin/photos/${day}/tour`), {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ selected })
+        });
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar la selección');
+        if (this.year === year && this.photos[day - 1]) this.photos[day - 1].tour = data.selected;
+        this.showToast(`Día ${day} ${selected ? 'añadido al' : 'retirado del'} paseo`, 'ok');
+      } catch (err) {
+        this.showToast(err.message, 'error');
+      } finally {
+        this.tourPick.disabled = false;
+        this.tourPick.checked = Boolean(this.getSelectedPhotoInfo()?.tour);
+      }
+    });
     this.captionSaveBtn.addEventListener('click', () => this.saveCaption());
 
     // Publicación programada
@@ -631,6 +653,7 @@ class AdminApp {
     this.selectedDayTitleEl.textContent = this.years.length > 1 ? `${info.fullLabel} ${this.year}` : info.fullLabel;
     this.resetDeletePhotoBtn();
     this.deletePhotoBtn.hidden = !info.hasPhoto;
+    this.tourPick.checked = Boolean(info.tour);
     this.captionBlockEl.hidden = !info.hasPhoto;
     this.captionInputEl.value = info.caption || '';
     this.captionCountEl.textContent = `${[...(info.caption || '')].length} / 280`;

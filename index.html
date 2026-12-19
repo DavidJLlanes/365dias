@@ -91,6 +91,7 @@
   <link rel="stylesheet" href="/css/calendar.css?v=42" />
   <link rel="stylesheet" href="/css/viewer.css?v=42" />
   <link rel="stylesheet" href="/css/premium.css?v=43" />
+  <link rel="stylesheet" href="/css/tour.css?v=45" />
   <link rel="stylesheet" href="/css/proyecto.css?v=43" />
 
   <script type="importmap">
@@ -380,7 +381,43 @@
     <button type="button" data-view="sala" class="is-active" aria-pressed="true"><span>Sala</span></button>
     <button type="button" data-view="mes" aria-pressed="false"><span>Mes</span></button>
     <button type="button" data-view="ano" aria-pressed="false"><span>Año</span></button>
+    <button id="tour-open" type="button" aria-haspopup="dialog"><span>Paseo</span></button>
   </nav>
+
+  <dialog id="tour" aria-labelledby="tour-title">
+    <form id="tour-form">
+      <button type="button" class="tour-close" aria-label="Cerrar">×</button>
+      <small>365Fotos.es</small>
+      <h2 id="tour-title">Paseo automático</h2>
+      <label>Recorrido
+        <select id="tour-route">
+          <option value="year">Año completo</option>
+          <option value="week">Últimos siete días</option>
+          <option value="month">Un mes</option>
+          <option value="author">Selección del autor</option>
+          <option value="random">Aleatorio</option>
+        </select>
+      </label>
+      <label hidden>Mes<select id="tour-month"></select></label>
+      <label>Velocidad
+        <select id="tour-speed">
+          <option value="12">Pausada · 12 s por foto</option>
+          <option value="7" selected>Normal · 7 s por foto</option>
+          <option value="4">Ágil · 4 s por foto</option>
+        </select>
+      </label>
+      <label class="tour-loop"><input type="checkbox" id="tour-loop" /> Repetir al terminar</label>
+      <p id="tour-count" role="status"></p>
+      <button type="submit">Comenzar paseo</button>
+    </form>
+    <div id="tour-bar" hidden>
+      <output id="tour-position"></output>
+      <button type="button" id="tour-prev" aria-label="Foto anterior">‹</button>
+      <button type="button" id="tour-toggle">Pausar</button>
+      <button type="button" id="tour-next" aria-label="Foto siguiente">›</button>
+      <button type="button" id="tour-stop">Salir</button>
+    </div>
+  </dialog>
 
   <!-- Vistas de año y de mes -->
   <section id="calendar" aria-label="Calendario de fotos" aria-hidden="true" inert>
@@ -421,6 +458,6 @@
     <div class="cursor-dot"><i></i></div>
   </div>
 
-  <script type="module" src="/js/main.js?v=44"></script>
+  <script type="module" src="/js/main.js?v=45"></script>
 </body>
 </html>
