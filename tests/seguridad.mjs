@@ -72,6 +72,20 @@ try {
   assert.equal((await fetch(`${url}/api/admin/photos`, { headers: { cookie } })).status, 200);
   assert.equal((await fetch(`${url}/api/admin/photos`)).status, 401);
 
+  // Antes del estreno la sala y el archivo llevan a la portada, salvo con la sesión del panel
+  if (Date.now() < Date.UTC(2026, 11, 31, 23)) {
+    const visit = (target, headers = {}) => fetch(url + target, { redirect: 'manual', headers });
+    for (const target of ['/2027', '/2027/1', '/2027/1/', '/archivo', '/archivo/2027']) {
+      const closed = await visit(target);
+      assert.equal(closed.status, 302, target);
+      assert.equal(closed.headers.get('location'), '/', target);
+      assert.equal((await visit(target, { cookie })).status, 200, target);
+    }
+    assert.match(await (await visit('/')).text(), /"opening":"cerrada"/);
+    assert.match(await (await visit('/', { cookie })).text(), /"opening":"previa"/);
+    assert.equal((await visit('/2027', { cookie: 'admin_session=v1.9999999999.' + 'A'.repeat(43) })).status, 302);
+  }
+
   // Direcciones mal formadas: error del visitante, no del servidor
   for (const target of ['//', 'http://[', '/js/%00']) assert.equal(await rawGet(target), 400, target);
   for (const target of ['/data/venta.json', '/server.mjs', '/js/..%2fserver.mjs']) assert.equal(await rawGet(target), 404, target);

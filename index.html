@@ -97,6 +97,7 @@
   <link rel="stylesheet" href="/css/gallery2d.css?v=47" />
   <link rel="stylesheet" href="/css/visits.css?v=56" />
   <link rel="stylesheet" href="/css/sale.css?v=2" />
+  <link rel="stylesheet" href="/css/countdown.css?v=1" />
   <script type="importmap">
     {
       "imports": {
@@ -151,6 +152,16 @@
     <canvas id="starfield-canvas" aria-hidden="true"></canvas>
     <div class="intro-content">
       <div class="landing-brand">365Fotos<span class="landing-sup">.es</span></div>
+      <!-- Solo hasta el 1 de enero de 2027 (js/countdown.js) -->
+      <div id="countdown" class="countdown" role="timer" hidden>
+        <p class="countdown-title">1 de enero de 2027</p>
+        <div class="countdown-units">
+          <div data-unit="days"><b></b><span></span></div>
+          <div data-unit="hours"><b></b><span></span></div>
+          <div data-unit="minutes"><b></b><span></span></div>
+          <div data-unit="seconds"><b></b><span></span></div>
+        </div>
+      </div>
       <button id="intro-enter-btn" class="intro-enter-btn is-visible" type="button">
         <span class="intro-btn-label">Entrar</span>
         <span class="intro-btn-line" aria-hidden="true"></span>
@@ -511,6 +522,7 @@
     <div class="cursor-dot"><i></i></div>
   </div>
 
+  <script type="module" src="/js/countdown.js?v=1"></script>
   <script type="module" src="/js/main.js?v=56"></script>
 </body>
 </html>
