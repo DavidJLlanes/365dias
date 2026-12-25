@@ -121,12 +121,22 @@ function photoFile(year, day, version, ext = '.jpg') {
 
 const VERSION_RE = /^(\d\d)-(\d\d)-(\d{4})-(original|venta|descarga|galeria)(\.(?:webp|jpe?g|png))$/;
 
+/** Contenido de una carpeta. Solo está vacía si no existe: un fallo de permisos o de disco no es «no hay fotos». */
+async function readDir(dir) {
+  try {
+    return await fsp.readdir(dir);
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+}
+
 /** Versiones guardadas de un año: { original: { día: {...} }, venta, descarga, galeria }. */
 async function listVersions(year) {
   const out = { original: {}, venta: {}, descarga: {}, galeria: {} };
   for (let month = 0; month < 12; month++) {
     const dir = monthDir(year, month);
-    for (const entry of await fsp.readdir(dir).catch(() => [])) {
+    for (const entry of await readDir(dir)) {
       const m = entry.match(VERSION_RE);
       if (!m || Number(m[3]) !== year || Number(m[2]) !== month + 1) continue;
       const day = Math.round((Date.UTC(year, month, Number(m[1])) - Date.UTC(year, 0, 1)) / 86400000) + 1;
@@ -310,20 +320,16 @@ function serialized(task) {
 async function readJsonFile(filePath, fallback) {
   try {
     return JSON.parse(await fsp.readFile(filePath, 'utf8'));
-  } catch {
+  } catch (err) {
+    // Si existe y no se puede leer, seguir como si estuviera vacío acabaría por sobrescribirlo
+    if (err.code && err.code !== 'ENOENT') throw err;
     return fallback;
   }
 }
 
 async function listDayFiles(dir, exts) {
   const out = {};
-  let entries = [];
-  try {
-    entries = await fsp.readdir(dir);
-  } catch {
-    return out;
-  }
-  for (const entry of entries) {
+  for (const entry of await readDir(dir)) {
     const ext = path.extname(entry).toLowerCase();
     if (!exts.includes(ext)) continue;
     const base = path.basename(entry, ext);
@@ -364,7 +370,7 @@ async function scanAndSyncManifestNow(year) {
   const thumbs = await listDayFiles(path.join(dir, 'thumbs'), ['.webp']);
   const ogs = await listDayFiles(path.join(dir, 'og'), ['.jpg']);
   const captions = await readJsonFile(path.join(dir, 'captions.json'), {});
-  const views = new Set(await fsp.readdir(VIEWS).catch(() => []));
+  const views = new Set(await readDir(VIEWS));
   const crops = await readJsonFile(RECORTES_PATH, {});
   const picks = await readJsonFile(tourFile(year), {});
   const yearSchedule = (await loadSchedule())[String(year)] || {};
