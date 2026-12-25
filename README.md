@@ -38,6 +38,8 @@ Cada año tiene su propia sala. Las fotos se guardan por año y mes en `data/fot
 - nginx debe pasar todas las rutas a Node (no solo `/`), para que funcionen `/2027/123`, `/archivo` y `/rss.xml`.
 - En el `location` de nginx conviene `proxy_set_header X-Real-IP $remote_addr;` y `proxy_set_header X-Forwarded-Proto $scheme;`: así el freno de intentos de contraseña del panel cuenta por IP real y se envía HSTS.
 
+- `bash scripts/usuario-propio.sh` pasa la web de root a un usuario sin privilegios con un Node 24 propio en `/opt/365fotos-node`. Sin opciones solo comprueba; con `--aplicar` hace el cambio (y, repetido, pone al día ese Node); con `--volver` lo deshace. El código sigue siendo de root: la web solo escribe en `data/`, `images/` y la carpeta de copias.
+
 ## Las 4 versiones de cada foto
 
 El servidor las guarda por año y mes en la carpeta privada `data/fotos/`, con la fecha del día de la galería en el nombre:
