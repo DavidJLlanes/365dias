@@ -40,7 +40,11 @@ Cada año tiene su propia sala. Las fotos de 2027 (el primer año) están en `im
 
 ## Originales y visor
 
-El panel guarda todas las fechas y todos los años en una única carpeta privada `data/originales/`. El nombre corresponde al día asignado al marco, por ejemplo `01-enero-2027.jpg` o `29-febrero-2028.jpg`. Un JPEG conserva sus bytes y metadatos. El resto de formatos se convierte a JPEG a resolución completa sobre fondo negro. El archivo admite hasta 128 MiB por original.
+El panel guarda todas las fechas y todos los años en una única carpeta privada `data/originales/`. El nombre corresponde al día asignado al marco, por ejemplo `01-enero-2027.jpg` o `29-febrero-2028.jpg`. Un JPEG conserva su imagen y sus metadatos, salvo la fecha.
+
+Al guardar, la fecha EXIF pasa a ser la del día de la galería: la foto del 3 de enero lleva el 3 de enero aunque se hiciera o se subiera el día 1. Se mantiene la hora de la toma y no se toca ningún otro dato EXIF. Si la foto no traía fecha, se añade con las 12:00. Las copias públicas llevan solo la fecha, sin GPS ni datos de la cámara. `node scripts/fechas-exif.mjs` aplica lo mismo a las fotos ya guardadas; con `--ver` solo muestra lo que cambiaría.
+
+El resto de formatos se convierte a JPEG a resolución completa sobre fondo negro. El archivo admite hasta 128 MiB por original.
 
 La sala usa el recorte vertical. El visor carga bajo demanda una copia completa de hasta 4096 px de lado mayor, sin ampliar la fuente ni copiar los metadatos del archivo. Esta versión se guarda en `data/vistas/`. La rueda, el doble clic, los botones y el gesto de pinza controlan el zoom. Las fotos antiguas conservan el encuadre disponible hasta que se vuelva a subir la fuente.
 
