@@ -1,6 +1,7 @@
 import { openCards } from './cards.js?v=50';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
+import { copyExif } from '/js/exif-date.js?v=1';
 
 const OUT_W = GALLERY_CONFIG.photoExportWidth || 1000;
 const OUT_H = GALLERY_CONFIG.photoExportHeight || 1430;
@@ -58,7 +59,13 @@ async function fullJpeg(image, maxSide, quality, rotation = 0) {
 async function uploadBundle(url, source, image, rotation, crop, progress) {
   const header = new Uint8Array(await source.slice(0, 3).arrayBuffer());
   const jpeg = header[0] === 255 && header[1] === 216 && header[2] === 255;
-  const original = jpeg ? source : await fullJpeg(image, Infinity, 1);
+  let original = source;
+  if (!jpeg) {
+    // Convertir a JPG pierde los datos de la cámara: se copian de la foto de partida
+    const converted = await fullJpeg(image, Infinity, 1);
+    const [from, to] = await Promise.all([source, converted].map(async b => new Uint8Array(await b.arrayBuffer())));
+    original = new Blob([copyExif(from, to)], { type: 'image/jpeg' });
+  }
   const view = await fullJpeg(image, 4096, 0.94, rotation);
   const bundle = new Blob([original, view, crop]);
   const params = new URLSearchParams({ original: original.size, view: view.size, crop: crop.size });

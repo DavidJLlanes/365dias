@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { setPhotoDate } from './js/exif-date.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -964,7 +965,7 @@ function viewName(year, day) {
   return year + '-' + pad4(day) + '.jpg';
 }
 
-// Un envío contiene JPG privado, JPG público sin EXIF y recorte WebP.
+// Un envío contiene JPG privado, JPG público (sin los metadatos de la cámara) y recorte WebP.
 // Los bloques caben incluso tras un proxy con un límite de 1 MiB por solicitud.
 const uploads = new Map();
 const MiB = 1024 * 1024;
@@ -1027,6 +1028,17 @@ async function handleApiPhotoUpload(body, res, year, day, rawPublishAt, copies =
   if (!isValidWebpBuffer(body)) {
     sendJson(res, 400, { error: 'Formato inválido: la imagen debe enviarse en WebP.' });
     return;
+  }
+
+  // La fecha EXIF es la del día de la galería, aunque la foto se hiciera o se suba otro día
+  const { isoDate } = formatDayInfo(year, day);
+  try {
+    body = setPhotoDate(body, isoDate);
+    if (copies) {
+      copies = { original: setPhotoDate(copies.original, isoDate), view: setPhotoDate(copies.view, isoDate) };
+    }
+  } catch {
+    return sendJson(res, 400, { error: 'La foto está dañada: no se pudo escribir la fecha. No se ha cambiado nada.' });
   }
 
   const dir = yearDirAbs(year);
@@ -1119,6 +1131,11 @@ async function handleApiVariantUpload(body, res, year, day, kind) {
   if (isWebp ? !isValidWebpBuffer(body) : !isValidJpegBuffer(body)) {
     sendJson(res, 400, { error: isWebp ? 'La miniatura debe ser WebP.' : 'La imagen para compartir debe ser JPEG.' });
     return;
+  }
+  try {
+    body = setPhotoDate(body, formatDayInfo(year, day).isoDate);
+  } catch {
+    return sendJson(res, 400, { error: 'La imagen está dañada.' });
   }
   const sub = { thumb: 'thumbs', og: 'og' }[kind];
   const dir = path.join(yearDirAbs(year), sub);
