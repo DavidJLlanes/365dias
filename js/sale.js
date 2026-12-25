@@ -1,4 +1,4 @@
-import { fullFrameSize, freeDownload, saveFile, openStage } from './cards.js?v=54';
+import { fullFrameSize, freeDownload, saveFile, openStage } from './cards.js?v=56';
 
 /** Días a la venta. Sin número de WhatsApp en el panel, la lista llega vacía y no se enseña nada. */
 export async function loadSale(year) {

@@ -1,5 +1,5 @@
-import { openCards, picture, framedDownload } from './cards.js?v=54';
-import { framedOriginal } from './sale-photo.js?v=4';
+import { openCards, picture, framedDownload } from './cards.js?v=56';
+import { framedOriginal } from './sale-photo.js?v=5';
 import { matchCrop } from './crop-match.js?v=1';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
