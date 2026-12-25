@@ -1,4 +1,5 @@
-import { openCards } from './cards.js?v=51';
+import { openCards, saveFile } from './cards.js?v=52';
+import { framedOriginal } from './sale-photo.js?v=1';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
 import { copyExif } from '/js/exif-date.js?v=1';
@@ -9,6 +10,7 @@ const WEBP_QUALITY = GALLERY_CONFIG.photoWebpQuality || 0.8;
 // Miniatura para la vista cenital y el archivo, e imagen para compartir en redes
 const THUMB_W = 200;
 const THUMB_H = 286;
+const SALE_LABEL = 'Descargar original con marco';
 const OG_W = 1200;
 const OG_H = 630;
 
@@ -117,6 +119,8 @@ class AdminApp {
 
     this.ending = document.getElementById('ending-text');
     this.endingSave = document.getElementById('ending-save');
+    this.saleBtn = document.getElementById('download-sale');
+    this.saleBtn.onclick = () => this.downloadSale();
     this.cards = document.getElementById('admin-cards');
     this.cards.onclick = () => {
       const photo = this.getSelectedPhotoInfo();
@@ -143,6 +147,7 @@ class AdminApp {
     this.loadPhotos(true).then(() => this.backfillVariants());
     this.loadStats();
     this.loadProyecto();
+    this.initSaleSettings();
   }
 
   readYearFromUrl() {
@@ -757,6 +762,8 @@ class AdminApp {
       link.download = info.original;
       link.textContent = 'Descargar ' + info.original;
     } else link.removeAttribute('href');
+    this.saleBtn.hidden = !info.original || !info.hasView;
+    if (!this.saleBtn.disabled) this.saleBtn.textContent = SALE_LABEL;
     this.editExistingBtn.textContent = info.original ? 'Recortar desde el original' : 'Recortar foto actual';
     this.tourPick.checked = Boolean(info.tour);
     this.captionBlockEl.hidden = !info.hasPhoto;
@@ -787,6 +794,32 @@ class AdminApp {
       this.dropTitleEl.textContent = 'Arrastra una foto aquí';
       this.existingBgPreviewEl.hidden = true;
       this.editExistingBtn.hidden = !info.original;
+    }
+  }
+
+  /** Archivo para el comprador: original a tamaño completo con marco y firma, sin EXIF. */
+  async downloadSale() {
+    const info = this.getSelectedPhotoInfo();
+    if (!info?.original || this.saleBtn.disabled) return;
+    const { year } = this, { day } = info;
+    this.saleBtn.disabled = true;
+    this.saleBtn.textContent = 'Enmarcando…';
+    try {
+      const res = await fetch(this.apiUrl(`/api/admin/photos/${day}/original`), { cache: 'no-store' });
+      if (!res.ok) throw new Error();
+      const { blob, width, height } = await framedOriginal({
+        original: await res.blob(),
+        view: this.apiUrl(`/api/admin/photos/${day}/vista`),
+        year, day,
+        progress: percent => { this.saleBtn.textContent = `Enmarcando · ${percent} %`; }
+      });
+      saveFile(new File([blob], `365Fotos-${year}-${String(day).padStart(3, '0')}-original.jpg`, { type: blob.type }));
+      this.showToast(`Archivo listo: ${width} × ${height} px. En WhatsApp, envíalo como documento.`, 'ok');
+    } catch {
+      this.showToast('No se pudo preparar el archivo con marco.', 'error');
+    } finally {
+      this.saleBtn.disabled = false;
+      this.saleBtn.textContent = SALE_LABEL;
     }
   }
 
@@ -1406,6 +1439,38 @@ class AdminApp {
     } catch {
       // Sin conexión: se intenta la próxima vez
     }
+  }
+
+  /** Precio y WhatsApp de la venta. Sin número, la web no enseña la opción de comprar. */
+  initSaleSettings() {
+    const phone = document.getElementById('sale-whatsapp');
+    const price = document.getElementById('sale-price');
+    const save = document.getElementById('sale-save');
+    const show = data => {
+      phone.value = data.whatsapp ? '+' + data.whatsapp : '';
+      price.value = data.price;
+      document.getElementById('sale-state').textContent = data.whatsapp ? 'A la venta' : 'Oculta: falta el número';
+      save.disabled = true;
+    };
+    phone.oninput = price.oninput = () => { save.disabled = false; };
+    save.onclick = async () => {
+      save.disabled = true;
+      try {
+        const res = await fetch('/api/admin/venta', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ whatsapp: phone.value, price: price.value })
+        });
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+        show(data);
+        this.showToast(data.whatsapp ? 'Venta activada en la web' : 'Venta oculta en la web', 'ok');
+      } catch (err) {
+        save.disabled = false;
+        this.showToast(err.message || 'No se pudo guardar', 'error');
+      }
+    };
+    fetch('/api/admin/venta', { cache: 'no-store' }).then(async res => { if (res.ok) show(await readJson(res)); }).catch(() => {});
   }
 
   async saveProyectoText() {

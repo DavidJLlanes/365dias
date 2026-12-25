@@ -67,8 +67,8 @@
   <link rel="apple-touch-startup-image" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2048x1536.png" />
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash/splash-1488x2266.png" />
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2266x1488.png" />
-  <link rel="stylesheet" href="/css/admin.css?v=7" />
-  <link rel="stylesheet" href="/css/visits.css?v=48" />
+  <link rel="stylesheet" href="/css/admin.css?v=8" />
+  <link rel="stylesheet" href="/css/visits.css?v=52" />
   <script src="/js/sw-register.js?v=1" defer></script>
 </head>
 <body>
@@ -192,6 +192,7 @@
             <div class="control-label">Archivo privado</div>
             <p class="publish-note">El JPG completo se guarda con la fecha del marco. Otra foto para ese día sustituirá el original. Si retiras la publicación, el JPG se conserva.</p>
             <button type="button" class="btn btn-secondary btn-sm" hidden id="admin-cards">Tarjetas para redes</button>
+            <button type="button" class="btn btn-secondary btn-sm" hidden id="download-sale">Descargar original con marco</button>
             <a id="download-original" class="btn btn-secondary btn-sm" hidden download></a>
           </div>
 
@@ -309,6 +310,19 @@
       </div>
     </section>
 
+    <section class="proyecto-section" aria-label="Venta">
+      <div class="proyecto-head">
+        <h2 class="insights-title">Venta</h2>
+        <span id="sale-state" class="control-value"></span>
+      </div>
+      <p class="insights-note">Quien quiera comprar te escribirá a este WhatsApp, así que podrá ver el número. Déjalo vacío para ocultar la venta.</p>
+      <div class="sale-fields">
+        <label>WhatsApp<input id="sale-whatsapp" class="caption-input" type="tel" inputmode="tel" autocomplete="off" maxlength="24" /></label>
+        <label>Precio por foto (€)<input id="sale-price" class="caption-input" type="text" inputmode="decimal" autocomplete="off" maxlength="8" /></label>
+      </div>
+      <button class="btn btn-secondary btn-sm" id="sale-save" type="button" disabled>Guardar venta</button>
+    </section>
+
     <section class="proyecto-section" aria-label="El final del año">
       <h2 class="insights-title" id="ending-title">El final del año</h2>
       <p class="insights-note">Tu reflexión aparecerá junto a la firma cuando se hayan publicado todos los días del año.</p>
@@ -339,6 +353,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=23"></script>
+  <script type="module" src="/js/admin.js?v=24"></script>
 </body>
 </html>
