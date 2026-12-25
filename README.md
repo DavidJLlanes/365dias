@@ -46,7 +46,7 @@ Al guardar, la fecha EXIF pasa a ser la del día de la galería: la foto del 3 d
 
 El resto de formatos se convierte a JPEG a resolución completa sobre fondo negro. El archivo admite hasta 128 MiB por original.
 
-La sala usa el recorte vertical. El visor carga bajo demanda una copia completa de hasta 4096 px de lado mayor, sin ampliar la fuente ni copiar los metadatos del archivo. Esta versión se guarda en `data/vistas/`. La rueda, el doble clic, los botones y el gesto de pinza controlan el zoom. Las fotos antiguas conservan el encuadre disponible hasta que se vuelva a subir la fuente.
+La sala usa el recorte vertical. El visor carga bajo demanda una copia completa de hasta 2000 px de lado mayor, sin ampliar la fuente ni copiar los metadatos del archivo. Esta versión se guarda en `data/vistas/`. La rueda, el doble clic, los botones y el gesto de pinza controlan el zoom. Las fotos antiguas conservan el encuadre disponible hasta que se vuelva a subir la fuente.
 
 En el panel se puede descargar el original y volver a recortarlo. Retirar una publicación mantiene el archivo privado. Subir otra foto al mismo día sustituye el JPG de esa fecha. Las copias que incluyen `data/` guardan también los originales y las vistas.
 
