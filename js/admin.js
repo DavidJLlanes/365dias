@@ -1,4 +1,4 @@
-import { openCards, saveFile } from './cards.js?v=52';
+import { openCards, picture, saveFile } from './cards.js?v=52';
 import { framedOriginal } from './sale-photo.js?v=1';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
@@ -10,6 +10,7 @@ const WEBP_QUALITY = GALLERY_CONFIG.photoWebpQuality || 0.8;
 // Miniatura para la vista cenital y el archivo, e imagen para compartir en redes
 const THUMB_W = 200;
 const THUMB_H = 286;
+const VIEW_SIDE = 2000; // copia para pantalla: lejos del original, que es lo que se vende
 const SALE_LABEL = 'Descargar original con marco';
 const OG_W = 1200;
 const OG_H = 630;
@@ -68,7 +69,7 @@ async function uploadBundle(url, source, image, rotation, crop, progress) {
     const [from, to] = await Promise.all([source, converted].map(async b => new Uint8Array(await b.arrayBuffer())));
     original = new Blob([copyExif(from, to)], { type: 'image/jpeg' });
   }
-  const view = await fullJpeg(image, 4096, 0.94, rotation);
+  const view = await fullJpeg(image, VIEW_SIDE, 0.94, rotation);
   const bundle = new Blob([original, view, crop]);
   const params = new URLSearchParams({ original: original.size, view: view.size, crop: crop.size });
   const chunk = 896 * 1024;
@@ -144,7 +145,7 @@ class AdminApp {
     };
     this.bindElements();
     this.bindEvents();
-    this.loadPhotos(true).then(() => this.backfillVariants());
+    this.loadPhotos(true).then(() => this.backfillVariants()).then(() => this.shrinkViews());
     this.loadStats();
     this.loadProyecto();
     this.initSaleSettings();
@@ -418,7 +419,7 @@ class AdminApp {
       url.searchParams.set('year', String(y));
       window.history.replaceState(null, '', url);
       this.clearCropper();
-      this.loadPhotos(true).then(() => this.backfillVariants());
+      this.loadPhotos(true).then(() => this.backfillVariants()).then(() => this.shrinkViews());
     });
 
     this.captionInputEl.addEventListener('input', () => {
@@ -672,6 +673,37 @@ class AdminApp {
   }
 
   /** Crea las miniaturas e imágenes para compartir que falten (fotos subidas antes). */
+  /** Las copias para pantalla de antes medían hasta 4096 px: se reducen una a una al abrir el panel. */
+  async shrinkViews() {
+    if (this.shrinking) return;
+    this.shrinking = true;
+    const { year } = this;
+    let done = 0;
+    try {
+      for (const { day } of this.photos.filter(p => p.largeView)) {
+        if (this.year !== year) break;
+        const url = `/api/admin/photos/${day}/vista?year=${year}`;
+        const image = await picture(url);
+        // Cabe en una sola petición aunque nginx limite el cuerpo a 1 MiB
+        let view;
+        for (const quality of [0.94, 0.9, 0.85, 0.8, 0.7, 0.6]) {
+          view = await fullJpeg(image, VIEW_SIDE, quality);
+          if (view.size < 960 * 1024) break;
+        }
+        const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: view });
+        if (!res.ok) throw new Error((await readJson(res)).error);
+        const photo = this.year === year && this.photos.find(p => p.day === day);
+        if (photo) photo.largeView = false;
+        done++;
+      }
+      if (done) this.showToast(`${done} ${done === 1 ? 'copia reducida' : 'copias reducidas'} a ${VIEW_SIDE} px`, 'ok');
+    } catch (err) {
+      this.showToast(err.message || 'No se pudieron reducir las copias para pantalla.', 'error');
+    } finally {
+      this.shrinking = false;
+    }
+  }
+
   async backfillVariants() {
     if (this.variantsRunning) return;
     const year = this.year;

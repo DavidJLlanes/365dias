@@ -18,6 +18,7 @@ const VIEWS = path.join(DATA_DIR, 'vistas');
 const STATS_PATH = path.join(DATA_DIR, 'stats.json');
 const SCHEDULE_PATH = path.join(DATA_DIR, 'schedule.json');
 const PROYECTO_PATH = path.join(DATA_DIR, 'proyecto.json');
+const VIEW_SIDE = 2000; // lado mayor de la copia para pantalla
 const VENTA_PATH = path.join(DATA_DIR, 'venta.json');
 const PROYECTO_PHOTO = path.join(IMAGES_DIR, 'proyecto.webp');
 const PROYECTO_DEFAULT_PHOTO = path.join(IMAGES_DIR, 'proyecto-retrato.webp');
@@ -827,6 +828,12 @@ async function handleApiPhotosList(res, year) {
     }
   }
 
+  const largeViews = new Set();
+  for (const d of manifest.fullDays) {
+    const size = await jpegSize(path.join(VIEWS, viewName(year, d))).catch(() => null);
+    if (size && Math.max(size.width, size.height) > VIEW_SIDE) largeViews.add(d);
+  }
+
   const photos = [];
   for (let d = 1; d <= total; d++) {
     const { date, ...info } = formatDayInfo(year, d);
@@ -840,6 +847,7 @@ async function handleApiPhotosList(res, year) {
       url: file ? adminImageUrl(`${file}?v=${updatedAt || 1}`, pending.has(d)) : null,
       thumbUrl: manifest.thumbsByDay[d] ? adminImageUrl(manifest.thumbsByDay[d], pending.has(d)) : null,
       hasView: manifest.fullDays.includes(d),
+      largeView: largeViews.has(d),
       hasThumb: Boolean(manifest.thumbsByDay[d]),
       hasOg: Boolean(manifest.ogByDay[d]),
       original: originals.has(originalName(year, d)) ? originalName(year, d) : null,
@@ -1249,6 +1257,27 @@ async function handleApiVenta(body, res) {
   await fsp.mkdir(DATA_DIR, { recursive: true });
   await writeJsonAtomic(VENTA_PATH, { whatsapp, price: Math.round(price * 100) / 100 });
   sendJson(res, 200, await readVenta());
+}
+
+/** Sustituye una copia para pantalla demasiado grande por la misma foto reducida. */
+async function handleApiViewShrink(body, res, year, day) {
+  const file = path.join(VIEWS, viewName(year, day));
+  if (!fs.existsSync(file)) return sendJson(res, 404, { error: 'Este día no tiene copia para pantalla.' });
+  const current = await jpegSize(file);
+  if (Math.max(current.width, current.height) <= VIEW_SIDE) return sendJson(res, 200, { ok: true });
+  if (!isValidJpegBuffer(body)) return sendJson(res, 400, { error: 'JPG no válido.' });
+  const tmp = await writeTempFile(file, setPhotoDate(body, formatDayInfo(year, day).isoDate));
+  try {
+    const next = await jpegSize(tmp);
+    const ratio = Math.abs(next.width / next.height - current.width / current.height);
+    if (Math.max(next.width, next.height) !== VIEW_SIDE || ratio > 0.01 * current.width / current.height) {
+      return sendJson(res, 400, { error: 'La copia reducida no coincide con la foto.' });
+    }
+    await fsp.rename(tmp, file);
+  } finally {
+    await removeIfExists(tmp).catch(() => {});
+  }
+  sendJson(res, 200, { ok: true });
 }
 
 /** Días publicados que conservan el original. */
@@ -2109,6 +2138,11 @@ const server = http.createServer(async (req, res) => {
         // no deja esperando al resto de cambios del panel
         if (sub === 'vista' && method === 'GET') {
           return await serveStaticFile(res, path.join(VIEWS, viewName(year, day)), method, false, 'private, no-store');
+        }
+        if (sub === 'vista' && method === 'PUT') {
+          const body = await readRequestBody(req, 4 * MiB);
+          await serialized(() => handleApiViewShrink(body, res, year, day));
+          return;
         }
         if (sub === 'original' && (method === 'GET' || method === 'HEAD')) {
           const name = originalName(year, day);
