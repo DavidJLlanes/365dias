@@ -157,6 +157,13 @@ export function wallLayout(frame, height) {
   return { x: Math.round((WALL_WIDTH - w) / 2), y: Math.round((height - h) / 2 - height * 0.008), w, h };
 }
 
+/** Dónde queda la foto dentro de la imagen con pared. */
+export function wallPhoto(image, height) {
+  const frame = frameLayout(image), at = wallLayout(frame, height), k = at.w / frame.width;
+  const { x, y, w, h } = frame.photo;
+  return { width: WALL_WIDTH, height, photo: { x: at.x + x * k, y: at.y + y * k, w: w * k, h: h * k } };
+}
+
 export function paintWall(ctx, frame, height) {
   const W = WALL_WIDTH;
   const { x, y, w, h } = wallLayout(frame, height);
@@ -318,15 +325,26 @@ export async function openStage({ year, day, src, title, content, className = ''
   dialog.showModal();
   opening = false;
 
-  const run = (el, frames, duration, easing = EASE_MOVE) =>
-    el.animate(frames, { duration: quiet ? 1 : duration, easing, fill: 'both' });
-  const spot = () => {
-    const rect = layout && wallRect?.();
-    return rect?.width > 0 ? onTheWall(print, layout.photo, layout, rect) : null;
+  // Movimiento y recorte van por separado: así el movimiento lo lleva el compositor y no se para
+  // aunque la sala, al volver a dibujarse, tenga ocupado el hilo principal
+  const run = (el, [from, to], duration, easing = EASE_MOVE) => {
+    const options = { duration: quiet ? 1 : duration, easing, fill: 'both' };
+    const pick = ({ clipPath, ...move }) => move;
+    const parts = [el.animate([pick(from), pick(to)], options)];
+    if (from.clipPath) parts.push(el.animate([{ clipPath: from.clipPath }, { clipPath: to.clipPath }], options));
+    return parts;
+  };
+  // Lo que se ve ahora mismo y dónde está la foto dentro: es lo que vuelve a la sala al cerrar
+  let shown = null;
+  const show = (canvas, size) => { shown = { canvas, size }; };
+  prepared?.then(() => { if (layout && !shown) show(print, layout); });
+  const spot = (canvas, size) => {
+    const rect = size && wallRect?.();
+    return rect?.width > 0 ? onTheWall(canvas, size.photo, size, rect) : null;
   };
 
   let flight, closing = false;
-  const from = spot();
+  const from = spot(print, layout);
   if (from) flight = run(print, [{ ...from, opacity: 1 }, { transform: 'none', clipPath: 'inset(0%)', opacity: 1 }], FLIGHT_MS);
   else prepared?.then(() => {
     if (!closing) flight = run(print, [{ transform: 'scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], 900, 'cubic-bezier(0.22, 1, 0.36, 1)');
@@ -342,16 +360,21 @@ export async function openStage({ year, day, src, title, content, className = ''
     cover?.(false); // la sala vuelve a dibujarse antes de que empiece a verse
     dialog.classList.remove('is-open');
     let back = null;
-    if (flight) {
-      const now = getComputedStyle(print);
-      const start = { transform: now.transform, clipPath: now.clipPath, opacity: 1 };
-      flight.cancel();
-      back = spot();
-      run(print, [start, back ? { ...back, opacity: 1 } : { transform: 'scale(.97)', opacity: 0 }], RETURN_MS);
+    const canvas = shown?.canvas;
+    if (flight && canvas) {
+      const now = getComputedStyle(canvas);
+      // Si se cierra a mitad de un cambio de formato, sigue desde la opacidad que tenga
+      const start = { transform: now.transform, opacity: now.visibility === 'hidden' ? 0 : now.opacity };
+      canvas.style.visibility = 'visible';
+      const clipPath = now.clipPath === 'none' ? 'inset(0%)' : now.clipPath;
+      flight.forEach(part => part.cancel());
+      back = spot(canvas, shown.size);
+      if (back) run(canvas, [{ ...start, clipPath }, { ...back, opacity: 1 }], RETURN_MS);
+      else run(canvas, [start, { transform: 'scale(.97)', opacity: 0 }], RETURN_MS);
     }
     setTimeout(() => {
       // La muestra se deshace sobre el cuadro, que ya está debajo en el mismo sitio
-      if (back) print.animate([{ opacity: 1 }, { opacity: 0 }], { duration: quiet ? 1 : 160, fill: 'forwards' });
+      if (back) canvas.animate([{ opacity: 1 }, { opacity: 0 }], { duration: quiet ? 1 : 160, fill: 'forwards' });
       setTimeout(() => dialog.close(), quiet ? 0 : 160);
     }, quiet ? 0 : RETURN_MS);
   };
@@ -364,7 +387,7 @@ export async function openStage({ year, day, src, title, content, className = ''
     dialog.remove();
   });
   dialog.addEventListener('keydown', e => e.stopPropagation());
-  return { dialog, print, sources, settled, quiet, isClosing: () => closing };
+  return { dialog, print, show: (canvas, size) => show(canvas || print, size || layout), sources, settled, quiet, isClosing: () => closing };
 }
 
 export async function openCards({ year, day, src, link, onLink, wallRect, cover }) {
@@ -378,7 +401,7 @@ export async function openCards({ year, day, src, link, onLink, wallRect, cover 
         </div>
         <p class="share-note" role="status"></p>` });
   if (!stage) return;
-  const { dialog, print, sources, settled, quiet, isClosing } = stage;
+  const { dialog, print, show, sources, settled, quiet, isClosing } = stage;
   const find = selector => dialog.querySelector(selector);
   const status = find('[role=status]'), tabs = find('.share-formats');
   const download = find('[data-download]'), share = find('[data-share]');
@@ -418,18 +441,24 @@ export async function openCards({ year, day, src, link, onLink, wallRect, cover 
         size = shown;
         if (id === generation) file = ready;
       } else {
-        const canvas = height ? wall : document.createElement('canvas');
+        const canvas = document.createElement('canvas');
         const frame = fullFrame(image, signature, year, day);
         if (height) {
           canvas.width = WALL_WIDTH;
           canvas.height = height;
           paintWall(canvas.getContext('2d'), frame, height);
+          // Copia aparte para la pantalla: exportar un lienzo lo saca de la gráfica y moverlo iría a tirones
+          wall.width = canvas.width;
+          wall.height = canvas.height;
+          wall.getContext('2d').drawImage(canvas, 0, 0);
           wall.classList.add('is-shown');
+          show(wall, wallPhoto(image, height));
         } else paintDownload(canvas, frame, image);
         frame.width = frame.height = 1; // Safari tarda en soltar la memoria del lienzo
         size = { width: canvas.width, height: canvas.height };
         const made = await cardFile(canvas, year, day, suffix);
         if (id === generation) file = made;
+        canvas.width = canvas.height = 1;
       }
       if (!isClosing() && id === generation) status.textContent = size.width + ' × ' + size.height + ' px';
     } catch {
@@ -445,6 +474,7 @@ export async function openCards({ year, day, src, link, onLink, wallRect, cover 
     status.textContent = 'Enmarcando…';
     wall.classList.remove('is-shown');
     print.classList.toggle('is-hidden', Boolean(format[0]));
+    if (!format[0]) show();
     // Deja terminar el fundido de salida antes de cambiar la imagen
     making = new Promise(resolve => setTimeout(resolve, id === 1 || quiet ? 0 : 320)).then(() => {
       if (!isClosing() && id === generation) return make(id, format);

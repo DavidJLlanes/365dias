@@ -1,6 +1,6 @@
 import { formatDayInfo } from './config.js?v=42';
-import { openCards } from './cards.js?v=54';
-import { loadSale, openSale } from './sale.js?v=4';
+import { openCards } from './cards.js?v=56';
+import { loadSale, openSale } from './sale.js?v=5';
 
 export function birthday(year, month, day) {
   const date = new Date(Date.UTC(year, month - 1, day));
