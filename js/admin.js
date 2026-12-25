@@ -1,5 +1,5 @@
-import { openCards, picture, saveFile } from './cards.js?v=52';
-import { framedOriginal } from './sale-photo.js?v=2';
+import { openCards, picture, framedDownload } from './cards.js?v=53';
+import { framedOriginal } from './sale-photo.js?v=3';
 import { matchCrop } from './crop-match.js?v=1';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
@@ -12,7 +12,7 @@ const WEBP_QUALITY = GALLERY_CONFIG.photoWebpQuality || 0.8;
 const THUMB_W = 200;
 const THUMB_H = 286;
 const VIEW_SIDE = 2000; // copia para pantalla: lejos del original, que es lo que se vende
-const SALE_LABEL = 'Descargar original con marco';
+const SALE_LABEL = 'Descargar copia de venta';
 const OG_W = 1200;
 const OG_H = 630;
 
@@ -99,6 +99,24 @@ async function uploadBundle(url, source, image, area, crop, progress) {
   throw new Error('Falta la confirmación del servidor.');
 }
 
+/** Guarda en el servidor una copia con marco (venta o descarga), en bloques que caben tras cualquier proxy. */
+async function uploadFramed(kind, { year, day, updatedAt }, file, progress) {
+  const params = new URLSearchParams({ year, v: updatedAt, total: file.size });
+  const chunk = 896 * 1024;
+  for (let offset = 0; offset < file.size; offset += chunk) {
+    params.set('offset', offset);
+    const res = await fetch(`/api/admin/photos/${day}/${kind}?${params}`, {
+      method: 'POST', body: file.slice(offset, offset + chunk, 'application/octet-stream')
+    });
+    const data = await readJson(res);
+    if (!res.ok) throw new Error(data.error || 'No se pudo guardar la copia con marco.');
+    if (data.ok) return;
+    params.set('id', data.id);
+    progress?.(Math.floor(100 * data.offset / file.size));
+  }
+  throw new Error('Falta la confirmación del servidor.');
+}
+
 class AdminApp {
   constructor() {
     this.photos = [];
@@ -156,7 +174,7 @@ class AdminApp {
     };
     this.bindElements();
     this.bindEvents();
-    this.loadPhotos(true).then(() => this.backfillVariants()).then(() => this.recoverCrops());
+    this.loadPhotos(true).then(() => this.completePhotos());
     this.loadStats();
     this.loadProyecto();
     this.initSaleSettings();
@@ -430,7 +448,7 @@ class AdminApp {
       url.searchParams.set('year', String(y));
       window.history.replaceState(null, '', url);
       this.clearCropper();
-      this.loadPhotos(true).then(() => this.backfillVariants()).then(() => this.recoverCrops());
+      this.loadPhotos(true).then(() => this.completePhotos());
     });
 
     this.captionInputEl.addEventListener('input', () => {
@@ -683,7 +701,75 @@ class AdminApp {
     });
   }
 
-  /** Crea las miniaturas e imágenes para compartir que falten (fotos subidas antes). */
+  /** Completa lo que le falte a cada foto: miniaturas, recorte y copias con marco. */
+  async completePhotos() {
+    await this.backfillVariants();
+    await this.recoverCrops();
+    await this.backfillFramed();
+  }
+
+  /** Copias con marco que falten en el servidor. Si se cierra el panel, sigue la próxima vez que se abra. */
+  async backfillFramed() {
+    if (this.framing) return;
+    this.framing = true;
+    const tried = new Set();
+    const status = this.variantsStatusEl;
+    let saved = 0, failed = 0;
+    try {
+      for (;;) {
+        // Con una subida en marcha, espera: preparar dos fotos grandes a la vez agota la memoria del móvil
+        while (this.isUploading) await new Promise(resolve => setTimeout(resolve, 500));
+        const { year } = this;
+        let kind;
+        const photo = this.photos.find(p => {
+          if (!p.hasPhoto) return false;
+          kind = [!p.hasDownload && 'descarga', !p.hasSale && p.original && p.crop && 'venta']
+            .find(k => k && !tried.has([year, p.day, p.updatedAt, k].join()));
+          return Boolean(kind);
+        });
+        if (!photo) break;
+        tried.add([year, photo.day, photo.updatedAt, kind].join());
+        const label = `${photo.dateLabel}: copia de ${kind}`;
+        status.hidden = false;
+        status.textContent = `Preparando ${label}…`;
+        try {
+          await this.saveFramed(kind, photo, year, text => { status.textContent = `${label} · ${text}`; });
+          saved++;
+        } catch (err) {
+          console.warn(label, err);
+          failed++;
+        }
+      }
+      if (failed) this.showToast('Faltan copias con marco. Se prepararán al volver a abrir el panel.', 'error');
+      else if (saved) this.showToast('Copias con marco guardadas en el servidor.', 'ok');
+    } finally {
+      status.hidden = true;
+      this.framing = false;
+    }
+  }
+
+  /** Prepara una copia con marco y la guarda en el servidor. */
+  async saveFramed(kind, photo, year, progress) {
+    const { day, updatedAt } = photo;
+    let file;
+    if (kind === 'descarga') {
+      file = await framedDownload({ src: photo.url, year, day });
+    } else {
+      const res = await fetch(`/api/admin/photos/${day}/original?year=${year}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('No se pudo abrir el original.');
+      ({ blob: file } = await framedOriginal({
+        original: await res.blob(), crop: photo.crop, year, day,
+        progress: percent => progress(`enmarcando ${percent} %`)
+      }));
+    }
+    await uploadFramed(kind, { year, day, updatedAt }, file, percent => progress(`guardando ${percent} %`));
+    // La lista puede haberse recargado mientras tanto
+    const listed = this.year === year ? this.photos[day - 1] : null;
+    for (const item of [photo, listed]) {
+      if (item?.updatedAt === updatedAt) item[kind === 'venta' ? 'hasSale' : 'hasDownload'] = true;
+    }
+  }
+
   /** Fotos subidas antes de guardar el recorte: se deduce del original y se rehace la copia para pantalla. */
   async recoverCrops() {
     if (this.recovering) return;
@@ -727,6 +813,7 @@ class AdminApp {
     }
   }
 
+  /** Crea las miniaturas e imágenes para compartir que falten (fotos subidas antes). */
   async backfillVariants() {
     if (this.variantsRunning) return;
     const year = this.year;
@@ -852,26 +939,26 @@ class AdminApp {
     }
   }
 
-  /** Archivo para el comprador: original a tamaño completo con marco y firma, sin EXIF. */
+  /** Copia para el comprador: el recorte de la galería a tamaño completo, con marco y firma, sin EXIF. */
   async downloadSale() {
     const info = this.getSelectedPhotoInfo();
     if (!info?.original || !info.crop || this.saleBtn.disabled) return;
-    const { year } = this, { day } = info;
+    const { year } = this;
     this.saleBtn.disabled = true;
-    this.saleBtn.textContent = 'Enmarcando…';
     try {
-      const res = await fetch(this.apiUrl(`/api/admin/photos/${day}/original`), { cache: 'no-store' });
-      if (!res.ok) throw new Error();
-      const { blob, width, height } = await framedOriginal({
-        original: await res.blob(),
-        crop: info.crop,
-        year, day,
-        progress: percent => { this.saleBtn.textContent = `Enmarcando · ${percent} %`; }
-      });
-      saveFile(new File([blob], `365Fotos-${year}-${String(day).padStart(3, '0')}-original.jpg`, { type: blob.type }));
-      this.showToast(`Archivo listo: ${width} × ${height} px. En WhatsApp, envíalo como documento.`, 'ok');
-    } catch {
-      this.showToast('No se pudo preparar el archivo con marco.', 'error');
+      if (!info.hasSale) {
+        this.saleBtn.textContent = 'Enmarcando…';
+        await this.saveFramed('venta', info, year, text => { this.saleBtn.textContent = text[0].toUpperCase() + text.slice(1); });
+      }
+      const link = document.createElement('a');
+      link.href = `/api/admin/photos/${info.day}/venta?year=${year}`;
+      link.download = '';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      this.showToast('En WhatsApp, envíala como documento.', 'ok');
+    } catch (err) {
+      this.showToast(err.message || 'No se pudo preparar la copia de venta.', 'error');
     } finally {
       this.saleBtn.disabled = false;
       this.saleBtn.textContent = SALE_LABEL;
@@ -1216,6 +1303,8 @@ class AdminApp {
       const kb = Math.max(1, Math.round((result.sizeBytes || blob.size) / 1024));
       this.clearCropper();
       await this.loadPhotos(false);
+
+      this.completePhotos();
 
       // Si el marco estaba vacío, avanza al siguiente libre a partir del 1 de enero
       if (wasEmpty) {

@@ -9,8 +9,6 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IMAGES = path.join(ROOT, 'images');
 const BASE_YEAR = 2027; // el mismo que en server.mjs
 const DRY = process.argv.includes('--ver');
-const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
-  'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 const list = (dir) => fs.readdir(dir).catch((err) => {
   if (err.code === 'ENOENT') return [];
@@ -22,7 +20,7 @@ const jobs = [];
 const years = (await list(IMAGES)).filter((n) => /^\d{4}$/.test(n)).map(Number).filter((y) => y > BASE_YEAR);
 for (const year of [BASE_YEAR, ...years]) {
   const dir = year === BASE_YEAR ? IMAGES : path.join(IMAGES, String(year));
-  for (const sub of ['', 'thumbs', 'og']) {
+  for (const sub of ['thumbs', 'og']) {
     for (const name of await list(path.join(dir, sub))) {
       const m = name.match(/^(\d{4})\.(webp|jpe?g)$/i);
       if (m && Number(m[1]) >= 1 && Number(m[1]) <= 366) {
@@ -31,10 +29,14 @@ for (const year of [BASE_YEAR, ...years]) {
     }
   }
 }
-for (const name of await list(path.join(ROOT, 'data', 'originales'))) {
-  const m = name.match(/^(\d\d)-([a-z]+)-(\d{4})\.jpg$/);
-  if (m && MONTHS.includes(m[2])) {
-    jobs.push([path.join(ROOT, 'data', 'originales', name), iso(Number(m[3]), MONTHS.indexOf(m[2]), Number(m[1]))]);
+// Original y foto de la galería. Las copias con marco (venta y descarga) van siempre sin EXIF.
+const FOTOS = path.join(ROOT, 'data', 'fotos');
+for (const year of (await list(FOTOS)).filter((n) => /^\d{4}$/.test(n))) {
+  for (const month of await list(path.join(FOTOS, year))) {
+    for (const name of await list(path.join(FOTOS, year, month))) {
+      const m = name.match(/^(\d\d)-(\d\d)-(\d{4})-(?:original|galeria)\.(?:webp|jpe?g)$/);
+      if (m) jobs.push([path.join(FOTOS, year, month, name), `${m[3]}-${m[2]}-${m[1]}`]);
+    }
   }
 }
 for (const name of await list(path.join(ROOT, 'data', 'vistas'))) {
