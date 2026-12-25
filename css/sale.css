@@ -1,0 +1,68 @@
+/* Venta: mismo negro, serif y transiciones que El Proyecto */
+.dp-buy {
+  display: block; margin: 2px auto 0; padding: 8px 14px; min-height: 40px;
+  background: none; border: 0; cursor: pointer; pointer-events: none;
+  font: 400 11px var(--sans); letter-spacing: .22em; text-indent: .22em; text-transform: uppercase;
+  color: rgba(255, 255, 255, .72); text-shadow: 0 1px 8px rgba(0, 0, 0, .4);
+  opacity: 0; transition: opacity .5s ease .1s, color .3s ease;
+}
+.dp-buy[hidden] { display: none; }
+#detail-ui.is-active .dp-buy { opacity: 1; pointer-events: auto; }
+.dp-buy:hover, .dp-buy:focus-visible { color: #fff; }
+
+/* Con ancho de sobra va junto a la fecha; en el móvil, debajo y siempre por encima del aspa */
+@media (min-width: 641px) {
+  .dp-buy { position: absolute; left: calc(50% + 78px); top: 0; margin: 0; white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  .dp-label:has(.dp-buy:not([hidden])) { top: auto; bottom: calc(10% + 24px); width: 86vw; transform: translateX(-50%); }
+}
+
+.sale {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; overflow: hidden;
+  color-scheme: dark; font-family: var(--sans);
+}
+.sale::backdrop { background: transparent; }
+.sale, .sale * { cursor: auto !important; }
+.sale :is(button, a), .sale button * { cursor: pointer !important; }
+.sale .pj-scroll { overflow-y: auto; overscroll-behavior: contain; }
+.sale-body {
+  box-sizing: border-box; width: min(1120px, 100%); margin: auto; padding: 72px 48px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  gap: clamp(40px, 8vw, 120px); align-items: center;
+}
+.sale-photo { display: flex; justify-content: flex-end; }
+.sale-photo canvas { display: block; max-width: 100%; max-height: min(76vh, 780px); opacity: 0; transition: opacity .9s var(--ease-cine); }
+.sale-photo canvas.is-ready { opacity: 1; }
+.sale .pj-eyebrow { margin: 0 0 18px; letter-spacing: .28em; text-indent: 0; color: var(--pj-ink-soft); }
+.sale h2 { margin: 0 0 32px; font: 300 clamp(36px, 4.4vw, 54px)/1.05 var(--serif); color: var(--pj-ink); }
+.sale section { padding: 22px 0 24px; border-top: 1px solid var(--pj-hair); }
+.sale-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.sale-row :is(h3, b) { margin: 0; font: 300 27px/1.2 var(--serif); font-variant-numeric: lining-nums; white-space: nowrap; color: var(--pj-ink); }
+.sale section p { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--pj-ink-soft); }
+.sale section p span { display: block; }
+.sale-btn {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 50px; margin-top: 18px; padding: 8px 16px;
+  background: none; border: 1px solid rgba(244, 240, 232, .3); border-radius: 0;
+  font: 400 14px var(--sans); text-decoration: none; color: var(--pj-ink);
+  transition: border-color .4s ease, background-color .4s ease;
+}
+.sale-btn[hidden] { display: none; }
+.sale-btn:hover { border-color: var(--pj-ink); }
+.sale-btn.is-main { background: #f2ede4; border-color: #f2ede4; color: #141312; }
+.sale-btn.is-main:hover { background: #fff; }
+.sale :focus-visible { outline: 1px solid var(--pj-ink-soft); outline-offset: 3px; }
+.sale .sale-note { font-size: 12px; }
+.sale .sale-note:empty { display: none; }
+@media (max-width: 760px) {
+  .sale-body { display: block; padding: max(46px, calc(env(safe-area-inset-top) + 34px)) 26px max(16px, env(safe-area-inset-bottom)); }
+  .sale-photo { justify-content: center; margin-bottom: 20px; }
+  .sale-photo canvas { max-height: 28vh; max-width: 78%; }
+  .sale .pj-eyebrow { margin-bottom: 8px; }
+  .sale h2 { margin-bottom: 16px; }
+  .sale section { padding: 15px 0 17px; }
+  .sale-row :is(h3, b) { font-size: 24px; }
+  .sale-btn { margin-top: 12px; }
+}

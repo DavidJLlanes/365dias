@@ -18,6 +18,7 @@ const VIEWS = path.join(DATA_DIR, 'vistas');
 const STATS_PATH = path.join(DATA_DIR, 'stats.json');
 const SCHEDULE_PATH = path.join(DATA_DIR, 'schedule.json');
 const PROYECTO_PATH = path.join(DATA_DIR, 'proyecto.json');
+const VENTA_PATH = path.join(DATA_DIR, 'venta.json');
 const PROYECTO_PHOTO = path.join(IMAGES_DIR, 'proyecto.webp');
 const PROYECTO_DEFAULT_PHOTO = path.join(IMAGES_DIR, 'proyecto-retrato.webp');
 const INDEX_PATH = path.join(ROOT_DIR, 'index.html');
@@ -1226,6 +1227,81 @@ async function readProyecto() {
   return { text, photo, isDefault: text === DEFAULT_PROYECTO_TEXT };
 }
 
+/* Venta: el pedido va por WhatsApp y el cobro por Bizum. El archivo a resolución original
+   solo se prepara en /admin; aquí se publican el precio y las medidas, nunca el original. */
+
+async function readVenta() {
+  const saved = await readJsonFile(VENTA_PATH, {});
+  return {
+    whatsapp: /^\d{8,15}$/.test(saved.whatsapp) ? saved.whatsapp : '',
+    price: Number(saved.price) > 0 ? Number(saved.price) : 30
+  };
+}
+
+async function handleApiVenta(body, res) {
+  let data;
+  try { data = JSON.parse(body.toString('utf8')); } catch {}
+  let whatsapp = String(data?.whatsapp ?? '').replace(/[\s().+-]/g, '').replace(/^00/, '');
+  if (/^[67]\d{8}$/.test(whatsapp)) whatsapp = '34' + whatsapp;
+  const price = Number(String(data?.price ?? '').trim().replace(',', '.'));
+  if (whatsapp && !/^[1-9]\d{7,14}$/.test(whatsapp)) return sendJson(res, 400, { error: 'El número de WhatsApp no es válido.' });
+  if (!(price > 0 && price < 10000)) return sendJson(res, 400, { error: 'El precio no es válido.' });
+  await fsp.mkdir(DATA_DIR, { recursive: true });
+  await writeJsonAtomic(VENTA_PATH, { whatsapp, price: Math.round(price * 100) / 100 });
+  sendJson(res, 200, await readVenta());
+}
+
+/** Días publicados que conservan el original. */
+async function ventaDays(year) {
+  const { manifest } = await getManifest(year);
+  const originals = new Set(await fsp.readdir(ORIGINALS).catch(() => []));
+  return manifest.fullDays.filter(day => originals.has(originalName(year, day)));
+}
+
+/** Ancho y alto de un JPG, leídos de su cabecera. */
+async function jpegSize(file) {
+  const handle = await fsp.open(file);
+  try {
+    const head = Buffer.alloc(4);
+    let position = 2;
+    for (let i = 0; i < 200; i++) {
+      const { bytesRead } = await handle.read(head, 0, 4, position);
+      if (bytesRead < 4 || head[0] !== 0xff) break;
+      if (head[1] === 0xff) { position++; continue; }
+      const marker = head[1];
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+        const size = Buffer.alloc(4);
+        await handle.read(size, 0, 4, position + 5);
+        return { width: size.readUInt16BE(2), height: size.readUInt16BE(0) };
+      }
+      position += 2 + head.readUInt16BE(2);
+    }
+  } finally {
+    await handle.close();
+  }
+  throw new Error('JPG sin medidas: ' + path.basename(file));
+}
+
+async function handleVentaPublic(res, year, day, order) {
+  const { whatsapp, price } = await readVenta();
+  const days = whatsapp ? await ventaDays(year) : [];
+  if (!day) return sendJson(res, 200, { price, days });
+  if (!days.includes(day)) return notFound(res);
+  if (order) {
+    const { dayOfMonth, monthIndex } = formatDayInfo(year, day);
+    const text = `Hola, David. Quiero comprar la foto del ${dayOfMonth} de ${MONTHS_LONG[monthIndex].toLowerCase()} de ${year} ` +
+      `(día ${day}) en resolución original, ${price.toLocaleString('es-ES')} €.\n${SITE_URL}/${year}/${day}`;
+    res.writeHead(302, { Location: `https://wa.me/${whatsapp}?text=${encodeURIComponent(text)}`, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  const size = await jpegSize(path.join(ORIGINALS, originalName(year, day)));
+  // El original se guarda sin girar: la copia para pantalla dice si va en vertical
+  const view = await jpegSize(path.join(VIEWS, viewName(year, day)));
+  const long = Math.max(size.width, size.height), short = Math.min(size.width, size.height);
+  const wide = view.width > view.height;
+  sendJson(res, 200, { price, width: wide ? long : short, height: wide ? short : long });
+}
+
 async function handleApiProyectoText(body, res) {
   let text = '';
   try {
@@ -1957,6 +2033,14 @@ const server = http.createServer(async (req, res) => {
         handleApiBackup(res);
         return;
       }
+      if (pathname === '/api/admin/venta') {
+        if (method === 'PUT') {
+          const body = await readRequestBody(req, 1024);
+          await serialized(() => handleApiVenta(body, res));
+          return;
+        }
+        if (method === 'GET') return sendJson(res, 200, await readVenta());
+      }
       if (pathname === '/api/admin/proyecto' && (method === 'PUT' || method === 'POST')) {
         const body = await readRequestBody(req, 32 * 1024);
         await serialized(() => handleApiProyectoText(body, res));
@@ -2106,6 +2190,14 @@ const server = http.createServer(async (req, res) => {
         if (!manifest.fullDays.includes(day)) return notFound(res);
         await serveStaticFile(res, path.join(VIEWS, viewName(year, day)), method, false, 'private, no-store');
       });
+      return;
+    }
+
+    const ventaMatch = pathname.match(/^\/api\/venta\/(\d{4})(?:\/(\d{1,3})(\/whatsapp)?)?$/);
+    if (ventaMatch && (method === 'GET' || method === 'HEAD')) {
+      const year = Number(ventaMatch[1]), day = ventaMatch[2] ? Number(ventaMatch[2]) : null;
+      if (!isKnownYear(year) || (day !== null && !isValidDay(year, day))) return notFound(res);
+      await serialized(() => handleVentaPublic(res, year, day, Boolean(ventaMatch[3])));
       return;
     }
 

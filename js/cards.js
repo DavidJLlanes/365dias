@@ -12,10 +12,11 @@ const FRAME_WIDTH = 2160;
 const EDGE = 26;      // canto marfil
 const MARGIN = 330;   // aire entre el canto y la foto
 const FOOT = 600;     // espacio para la firma y la fecha
+export const FRAME_SCALE_WIDTH = FRAME_WIDTH - 2 * MARGIN; // ancho de la foto a escala 1
 const WALL_WIDTH = 1080;
 const PHOTO_WIDTH = 600; // ancho de la foto en la descarga del cuadro
 
-function picture(url) {
+export function picture(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -68,9 +69,15 @@ function grain(ctx, x, y, w, h, alpha) {
 
 /** Medidas del cuadro: la foto entra entera, con su proporción. */
 export function frameLayout(image) {
-  const w = FRAME_WIDTH - 2 * MARGIN;
+  const w = FRAME_SCALE_WIDTH;
   const h = Math.round(w * image.height / image.width);
   return { width: FRAME_WIDTH, height: h + MARGIN + FOOT, photo: { x: MARGIN, y: MARGIN, w, h } };
+}
+
+/** Medidas del archivo a resolución original: la foto con todos sus píxeles y el marco alrededor. */
+export function fullFrameSize(photo) {
+  const layout = frameLayout(photo), scale = photo.width / FRAME_SCALE_WIDTH;
+  return { width: Math.round(layout.width * scale), height: Math.round(layout.height * scale), scale };
 }
 
 export function cardCaption(year, day) {
@@ -80,8 +87,9 @@ export function cardCaption(year, day) {
   return `${date.toUpperCase()}   ·   ${String(day).padStart(3, '0')} / ${total}`;
 }
 
-/** Marco Flotante: caja negra con canto marfil, la foto suspendida dentro y la firma debajo. */
-export function paintFrame(ctx, image, signature, year, day) {
+/** Marco Flotante: caja negra con canto marfil, la foto suspendida dentro y la firma debajo.
+    Con otra escala, quien llama prepara la transformación del lienzo y puede colocar la foto él mismo. */
+export function paintFrame(ctx, image, signature, year, day, scale = 1, drawPhoto = null) {
   const { width: W, height: H, photo } = frameLayout(image);
   const e = EDGE;
   ctx.imageSmoothingQuality = 'high';
@@ -112,13 +120,17 @@ export function paintFrame(ctx, image, signature, year, day) {
   for (const [blur, drop, alpha] of [[150, 95, 0.75], [45, 34, 0.6], [10, 8, 0.5]]) {
     ctx.save();
     ctx.shadowColor = `rgba(0,0,0,${alpha})`;
-    ctx.shadowBlur = blur;
-    ctx.shadowOffsetY = drop;
+    ctx.shadowBlur = blur * scale; // las sombras no siguen la escala del lienzo
+    ctx.shadowOffsetY = drop * scale;
     ctx.fillStyle = '#000';
     ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
     ctx.restore();
   }
-  ctx.drawImage(image, x, y, w, h);
+  if (drawPhoto) {
+    ctx.save();
+    drawPhoto(Math.round(x * scale), Math.round(y * scale));
+    ctx.restore();
+  } else ctx.drawImage(image, x, y, w, h);
   ctx.fillStyle = 'rgba(255,250,240,.35)';
   ctx.fillRect(x, y, w, 2);
 
@@ -171,6 +183,58 @@ export function paintWall(ctx, frame, height) {
   ctx.drawImage(frame, x, y, w, h);
 }
 
+export function saveFile(file) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+function fullFrame(image, signature, year, day) {
+  const size = frameLayout(image);
+  const frame = document.createElement('canvas');
+  frame.width = size.width;
+  frame.height = size.height;
+  paintFrame(frame.getContext('2d'), image, signature, year, day);
+  return frame;
+}
+
+function paintDownload(canvas, frame, image) {
+  const out = downloadLayout(image), p = out.photo;
+  canvas.width = out.width;
+  canvas.height = out.height;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(frame, 0, 0, out.width, out.height);
+  ctx.drawImage(image, p.x, p.y, p.w, p.h); // directa del original: más nítida
+}
+
+async function cardFile(canvas, year, day, suffix) {
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.96));
+  if (!blob) throw new Error('No se pudo crear la imagen.');
+  return new File([blob], '365Fotos-' + year + '-' + String(day).padStart(3, '0') + '-' + suffix + '.jpg', { type: blob.type });
+}
+
+const cardSources = src => Promise.all([
+  picture(src),
+  picture('/icons/firma-david.webp?v=1'),
+  document.fonts?.load('400 36px Inter').catch(() => {})
+]);
+
+/** La descarga gratis, sin abrir el diálogo de compartir. */
+export async function freeDownload({ src, year, day }) {
+  const [image, signature] = await cardSources(src);
+  const canvas = document.createElement('canvas');
+  const frame = fullFrame(image, signature, year, day);
+  try {
+    paintDownload(canvas, frame, image);
+    return await cardFile(canvas, year, day, 'cuadro');
+  } finally { frame.width = frame.height = canvas.width = canvas.height = 1; }
+}
+
 export function openCards({ year, day, src, link, onLink }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'fotos-dialog cards-dialog';
@@ -211,11 +275,7 @@ export function openCards({ year, day, src, link, onLink }) {
     find('.card-proof').hidden = select.parentElement.hidden = download.hidden = true;
     return;
   }
-  const sources = Promise.all([
-    picture(src),
-    picture('/icons/firma-david.webp?v=1'),
-    document.fonts?.load('400 36px Inter').catch(() => {})
-  ]);
+  const sources = cardSources(src);
   let file, generation = 0;
   async function render() {
     const id = ++generation;
@@ -226,43 +286,22 @@ export function openCards({ year, day, src, link, onLink }) {
     try {
       const [image, signature] = await sources;
       if (!dialog.open || id !== generation) return;
-      const size = frameLayout(image);
-      const frame = document.createElement('canvas');
-      frame.width = size.width;
-      frame.height = size.height;
-      paintFrame(frame.getContext('2d'), image, signature, year, day);
+      const frame = fullFrame(image, signature, year, day);
       if (height) {
         canvas.width = WALL_WIDTH;
         canvas.height = height;
         paintWall(canvas.getContext('2d'), frame, height);
-      } else {
-        const out = downloadLayout(image), p = out.photo;
-        canvas.width = out.width;
-        canvas.height = out.height;
-        const ctx = canvas.getContext('2d');
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(frame, 0, 0, out.width, out.height);
-        ctx.drawImage(image, p.x, p.y, p.w, p.h); // directa del original: más nítida
-      }
+      } else paintDownload(canvas, frame, image);
       frame.width = frame.height = 1; // Safari tarda en soltar la memoria del lienzo
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.96));
+      const made = await cardFile(canvas, year, day, suffix);
       if (!dialog.open || id !== generation) return;
-      if (!blob) throw new Error();
-      file = new File([blob], '365Fotos-' + year + '-' + String(day).padStart(3, '0') + '-' + suffix + '.jpg', { type: blob.type });
+      file = made;
       status.textContent = canvas.width + ' × ' + canvas.height + ' px';
       download.disabled = false;
       share.hidden = !navigator.canShare?.({ files: [file] });
     } catch { status.textContent = 'No se pudo preparar la imagen. Prueba de nuevo.'; }
   }
-  download.onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file);
-    a.download = file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  };
+  download.onclick = () => saveFile(file);
   share.onclick = async () => {
     try { await navigator.share({ files: [file] }); }
     catch (err) { if (err.name !== 'AbortError') status.textContent = 'Descarga la imagen para compartirla.'; }

@@ -1,5 +1,6 @@
 import { formatDayInfo } from './config.js?v=42';
-import { openCards } from './cards.js?v=51';
+import { openCards } from './cards.js?v=52';
+import { loadSale, openSale } from './sale.js?v=1';
 
 export function birthday(year, month, day) {
   const date = new Date(Date.UTC(year, month - 1, day));
@@ -113,6 +114,11 @@ export function initVisits({ year, catalog, current, openDay, linkShare, refresh
   const end = el('end');
   const list = el('photos');
   let previousMode = '';
+  const buy = document.querySelector('.dp-buy');
+  let forSale = new Set();
+  const buyState = day => { buy.hidden = !forSale.has(day) || !catalog.hasPhoto(day); };
+  const updateSale = () => loadSale(year).then(days => { forSale = days; buyState(current()); });
+  buy.onclick = () => openSale({ year, day: current(), crop: catalog.getImageUrlForDay(current()) });
   function heartState(day) {
     const active = history.favorites.has(day);
     heart.hidden = !catalog.hasPhoto(day);
@@ -153,6 +159,7 @@ export function initVisits({ year, catalog, current, openDay, linkShare, refresh
     el('year').textContent = year + ' · ' + days.length + ' / ' + catalog.total;
     if (previousMode && dialog.open) showList(previousMode);
     heartState(current());
+    updateSale();
     history.remember();
   }
   el('new').onclick = () => showList('new');
@@ -214,7 +221,7 @@ export function initVisits({ year, catalog, current, openDay, linkShare, refresh
   update();
   return {
     update,
-    detail(day) { history.mark(day); heartState(day); },
+    detail(day) { history.mark(day); heartState(day); buyState(day); },
     share(day) {
       openCards({ year, day, src: catalog.getImageUrlForDay(day), link: location.origin + '/' + year + '/' + day, onLink: () => linkShare(day) });
     }
