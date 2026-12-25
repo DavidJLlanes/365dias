@@ -1,4 +1,4 @@
-import { fullFrameSize, paintFrame, picture } from './cards.js?v=52';
+import { fullFrameSize, paintFrame, picture } from './cards.js?v=53';
 import { JpegStrips } from './jpeg-strips.js?v=1';
 
 const STRIP = 512;

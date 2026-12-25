@@ -17,7 +17,7 @@ Galería circular 3D interactiva en español para **365Fotos.es** con Three.js, 
 
 - Sube fotografías diariamente empezando por el **1 de enero** (`Día 1`) o selecciona cualquier día (`1..365`) para subir, cambiar, recortar de nuevo o eliminar su foto.
 - Recorte interactivo exacto al interior del marco (`2.0 : 2.86` → `1000 × 1430 px`) llegando borde a borde hasta el marco negro, sin título ni texto sobre la imagen.
-- Exportación y almacenamiento automático en formato **WebP al 80% de calidad** (`images/0001.webp` … `images/0365.webp`) actualizando `images/manifest.json`.
+- Exportación y almacenamiento automático en formato **WebP al 80% de calidad** y actualización de `images/manifest.json`.
 - **Seguridad en producción:** define la variable de entorno `ADMIN_PASSWORD` al ejecutar `server.mjs` para proteger `/admin` y `/api/admin/*` (sirve el sitio siempre por HTTPS). El panel muestra un formulario de acceso y, tras entrar, deja una cookie de sesión firmada que dura un año: la app instalada en la pantalla de inicio del iPhone solo pide la contraseña la primera vez. Cambiar `ADMIN_PASSWORD` cierra todas las sesiones; `POST /admin/logout` cierra la del dispositivo. HTTP Basic se sigue aceptando para `curl` y scripts. Sin contraseña, `/admin` solo funciona en local: si `NODE_ENV=production` o `HOST` no es `127.0.0.1`/`localhost`, el panel responde 403.
 - El servidor solo publica `index.html`, los iconos (`favicon.ico`, `apple-touch-icon.png`, carpeta `icons/`), `og.jpg`, los manifest de la app (`manifest.webmanifest` y `admin.webmanifest`), `sw.js`, `offline.html`, `browserconfig.xml` y las carpetas `js/`, `css/`, `images/`, `audio/` y `fonts/`. Cualquier otro archivo (`.env`, `.git`, `server.mjs`…) devuelve 404.
 
@@ -27,7 +27,7 @@ Configura `audio/manifest.json` (`"useExternalFiles": true` y ruta del MP3 como 
 
 ## Años
 
-Cada año tiene su propia sala. Las fotos de 2027 (el primer año) están en `images/`; las de los años siguientes, en `images/AAAA/` (por ejemplo `images/2028/0001.webp`). En `/admin` aparece un selector de año en cuanto hay más de uno, y el año en curso se abre por defecto. La portada muestra los años con fotos y entra en el más reciente.
+Cada año tiene su propia sala. Las fotos se guardan por año y mes en `data/fotos/`. Las miniaturas de 2027 (el primer año) están en `images/` y las de los siguientes, en `images/AAAA/`. En `/admin` aparece un selector de año en cuanto hay más de uno, y el año en curso se abre por defecto. La portada muestra los años con fotos y entra en el más reciente.
 
 ## Enlaces, archivo y RSS
 
@@ -38,9 +38,26 @@ Cada año tiene su propia sala. Las fotos de 2027 (el primer año) están en `im
 - nginx debe pasar todas las rutas a Node (no solo `/`), para que funcionen `/2027/123`, `/archivo` y `/rss.xml`.
 - En el `location` de nginx conviene `proxy_set_header X-Real-IP $remote_addr;` y `proxy_set_header X-Forwarded-Proto $scheme;`: así el freno de intentos de contraseña del panel cuenta por IP real y se envía HSTS.
 
+## Las 4 versiones de cada foto
+
+El servidor las guarda por año y mes en la carpeta privada `data/fotos/`, con la fecha del día de la galería en el nombre:
+
+```
+data/fotos/2027/01-enero/
+  03-01-2027-original.jpg   original sin recortar; solo se descarga desde el panel
+  03-01-2027-venta.jpg      recorte de la galería a resolución original, con marco y sin EXIF; solo desde el panel
+  03-01-2027-descarga.jpg   foto de 600 × 858 px con marco y sin EXIF; la que baja el visitante con el botón
+  03-01-2027-galeria.webp   foto de la galería 3D; solo se entrega como imagen dentro de la web
+```
+
+- Al guardar una foto se envían el original y la de la galería. Después el panel prepara las dos con marco y las sube. Si se cierra antes, las completa al volver a abrirse.
+- Al cambiar la foto o el recorte, las copias con marco se rehacen. Al retirar una publicación solo se conserva el original.
+- Al arrancar, el servidor pasa a esta carpeta las fotos guardadas con la organización anterior (`images/0003.webp` y `data/originales/03-enero-2027.jpg`) sin sobrescribir nada.
+- La galería pide su foto en `/images/0003.webp`, una dirección sin archivo detrás: abierta en una pestaña lleva a la página de la foto y desde fuera de la web da 404.
+
 ## Originales y visor
 
-El panel guarda todas las fechas y todos los años en una única carpeta privada `data/originales/`. El nombre corresponde al día asignado al marco, por ejemplo `01-enero-2027.jpg` o `29-febrero-2028.jpg`. Un JPEG conserva su imagen y sus metadatos, salvo la fecha.
+El nombre del archivo corresponde al día asignado al marco. Un JPEG conserva su imagen y sus metadatos, salvo la fecha.
 
 Al guardar, la fecha EXIF pasa a ser la del día de la galería: la foto del 3 de enero lleva el 3 de enero aunque se hiciera o se subiera el día 1. Se mantiene la hora de la toma y no se toca ningún otro dato EXIF. Si la foto no traía fecha, se añade con las 12:00. Las copias públicas llevan solo la fecha, sin GPS ni datos de la cámara. `node scripts/fechas-exif.mjs` aplica lo mismo a las fotos ya guardadas; con `--ver` solo muestra lo que cambiaría.
 
@@ -64,7 +81,7 @@ El servidor cuenta las visitas de la galería y las fotos más vistas en `data/s
 
 ## Copias de seguridad
 
-- En `/admin`, «Descargar copia» baja un `.tar.gz` con `images/` y `data/`.
+- En `/admin`, «Descargar copia» baja un `.tar.gz` con `images/` y `data/`. Ninguna copia incluye las versiones de venta: pesan mucho y el panel las rehace a partir del original.
 - En el VPS, `scripts/backup-fotos.sh` hace una copia diaria con fecha y guarda 14 días. Para programarla: `crontab -e` y añadir
   `0 4 * * * /var/www/365fotos.es/scripts/backup-fotos.sh >> /var/log/365fotos-backup.log 2>&1`.
   Con `BACKUP_REMOTE=usuario@servidor:/ruta` además la copia sale del VPS.

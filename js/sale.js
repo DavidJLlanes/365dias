@@ -1,4 +1,4 @@
-import { cardCaption, fullFrameSize, paintFrame, frameLayout, picture, freeDownload, saveFile } from './cards.js?v=52';
+import { cardCaption, fullFrameSize, paintFrame, frameLayout, picture, freeDownload, saveFile } from './cards.js?v=53';
 import { formatDayInfo } from './config.js?v=42';
 
 const PREVIEW = 0.5; // la muestra no necesita más: el archivo completo solo sale del panel

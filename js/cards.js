@@ -212,10 +212,16 @@ function paintDownload(canvas, frame, image) {
   ctx.drawImage(image, p.x, p.y, p.w, p.h); // directa del original: más nítida
 }
 
+/** 365Fotos-03-01-2027.jpg: la fecha en orden español, como en el servidor. */
+function cardName(year, day, suffix) {
+  const [y, m, d] = new Date(Date.UTC(year, 0, day)).toISOString().slice(0, 10).split('-');
+  return `365Fotos-${d}-${m}-${y}${suffix === 'cuadro' ? '' : '-' + suffix}.jpg`;
+}
+
 async function cardFile(canvas, year, day, suffix) {
   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.96));
   if (!blob) throw new Error('No se pudo crear la imagen.');
-  return new File([blob], '365Fotos-' + year + '-' + String(day).padStart(3, '0') + '-' + suffix + '.jpg', { type: blob.type });
+  return new File([blob], cardName(year, day, suffix), { type: blob.type });
 }
 
 const cardSources = src => Promise.all([
@@ -224,8 +230,22 @@ const cardSources = src => Promise.all([
   document.fonts?.load('400 36px Inter').catch(() => {})
 ]);
 
+/** Versión descargable guardada en el servidor, o null si el panel aún no la ha preparado. */
+async function storedDownload(year, day) {
+  try {
+    const res = await fetch('/api/descarga/' + year + '/' + day, { cache: 'no-store' });
+    if (res.status !== 200) return null;
+    return new File([await res.blob()], cardName(year, day, 'cuadro'), { type: 'image/jpeg' });
+  } catch { return null; }
+}
+
 /** La descarga gratis, sin abrir el diálogo de compartir. */
-export async function freeDownload({ src, year, day }) {
+export async function freeDownload(photo) {
+  return await storedDownload(photo.year, photo.day) || framedDownload(photo);
+}
+
+/** Enmarca la foto de la galería al tamaño de la descarga. El panel guarda el resultado en el servidor. */
+export async function framedDownload({ src, year, day }) {
   const [image, signature] = await cardSources(src);
   const canvas = document.createElement('canvas');
   const frame = fullFrame(image, signature, year, day);
@@ -276,7 +296,14 @@ export function openCards({ year, day, src, link, onLink }) {
     return;
   }
   const sources = cardSources(src);
+  const stored = storedDownload(year, day);
   let file, generation = 0;
+  const offer = made => {
+    file = made;
+    status.textContent = canvas.width + ' × ' + canvas.height + ' px';
+    download.disabled = false;
+    share.hidden = !navigator.canShare?.({ files: [file] });
+  };
   async function render() {
     const id = ++generation;
     const [height, , suffix] = formats[Number(select.value)];
@@ -284,8 +311,19 @@ export function openCards({ year, day, src, link, onLink }) {
     download.disabled = true;
     share.hidden = true;
     try {
+      const ready = height ? null : await stored;
       const [image, signature] = await sources;
       if (!dialog.open || id !== generation) return;
+      if (ready) {
+        const url = URL.createObjectURL(ready);
+        const shown = await picture(url).finally(() => URL.revokeObjectURL(url));
+        if (!dialog.open || id !== generation) return;
+        canvas.width = shown.width;
+        canvas.height = shown.height;
+        canvas.getContext('2d').drawImage(shown, 0, 0);
+        offer(ready);
+        return;
+      }
       const frame = fullFrame(image, signature, year, day);
       if (height) {
         canvas.width = WALL_WIDTH;
@@ -295,10 +333,7 @@ export function openCards({ year, day, src, link, onLink }) {
       frame.width = frame.height = 1; // Safari tarda en soltar la memoria del lienzo
       const made = await cardFile(canvas, year, day, suffix);
       if (!dialog.open || id !== generation) return;
-      file = made;
-      status.textContent = canvas.width + ' × ' + canvas.height + ' px';
-      download.disabled = false;
-      share.hidden = !navigator.canShare?.({ files: [file] });
+      offer(made);
     } catch { status.textContent = 'No se pudo preparar la imagen. Prueba de nuevo.'; }
   }
   download.onclick = () => saveFile(file);

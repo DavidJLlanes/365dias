@@ -13,7 +13,8 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = __dirname;
 const IMAGES_DIR = path.join(ROOT_DIR, 'images');
 const DATA_DIR = path.join(ROOT_DIR, 'data');
-const ORIGINALS = path.join(DATA_DIR, 'originales');
+// Las 4 versiones de cada foto: data/fotos/AAAA/MM-mes/DD-MM-AAAA-version.ext (nunca se sirven por su ruta)
+const FOTOS = path.join(DATA_DIR, 'fotos');
 const VIEWS = path.join(DATA_DIR, 'vistas');
 const STATS_PATH = path.join(DATA_DIR, 'stats.json');
 const SCHEDULE_PATH = path.join(DATA_DIR, 'schedule.json');
@@ -100,6 +101,39 @@ function yearDirRel(year) {
 
 function pad4(n) {
   return String(n).padStart(4, '0');
+}
+
+/** Carpeta del mes: data/fotos/2027/01-enero */
+function monthDir(year, monthIndex) {
+  return path.join(FOTOS, String(year), `${String(monthIndex + 1).padStart(2, '0')}-${MONTHS_LONG[monthIndex].toLowerCase()}`);
+}
+
+/** Archivo de una versión (original, venta, descarga o galeria): 03-01-2027-original.jpg */
+function photoFile(year, day, version, ext = '.jpg') {
+  const { isoDate, monthIndex } = formatDayInfo(year, day);
+  return path.join(monthDir(year, monthIndex), `${isoDate.split('-').reverse().join('-')}-${version}${ext}`);
+}
+
+const VERSION_RE = /^(\d\d)-(\d\d)-(\d{4})-(original|venta|descarga|galeria)(\.(?:webp|jpe?g|png))$/;
+
+/** Versiones guardadas de un año: { original: { día: {...} }, venta, descarga, galeria }. */
+async function listVersions(year) {
+  const out = { original: {}, venta: {}, descarga: {}, galeria: {} };
+  for (let month = 0; month < 12; month++) {
+    const dir = monthDir(year, month);
+    for (const entry of await fsp.readdir(dir).catch(() => [])) {
+      const m = entry.match(VERSION_RE);
+      if (!m || Number(m[3]) !== year || Number(m[2]) !== month + 1) continue;
+      const day = Math.round((Date.UTC(year, month, Number(m[1])) - Date.UTC(year, 0, 1)) / 86400000) + 1;
+      const [, , , , version, ext] = m;
+      if (!isValidDay(year, day) || path.basename(photoFile(year, day, version, ext)) !== entry) continue;
+      // Prioriza .webp si coexistieran extensiones
+      if (out[version][day] && ext !== '.webp') continue;
+      const stat = await fsp.stat(path.join(dir, entry));
+      out[version][day] = { ext, mtime: Math.round(stat.mtimeMs), size: stat.size };
+    }
+  }
+  return out;
 }
 
 function formatDayInfo(year, dayIndex) {
@@ -241,7 +275,8 @@ function tempPathFor(finalPath) {
 
 /** Borra temporales que quedaran de un corte (luz, reinicio) a mitad de una escritura. */
 async function cleanStaleTempFiles() {
-  const dirs = [ROOT_DIR, DATA_DIR, IMAGES_DIR, ORIGINALS, VIEWS];
+  const dirs = [ROOT_DIR, DATA_DIR, IMAGES_DIR, VIEWS];
+  for (const y of adminYears()) for (let m = 0; m < 12; m++) dirs.push(monthDir(y, m));
   for (const y of yearsOnDisk()) dirs.push(path.join(IMAGES_DIR, String(y)));
   for (const d of [...dirs]) dirs.push(path.join(d, 'thumbs'), path.join(d, 'og'));
   for (const dir of dirs) {
@@ -319,7 +354,8 @@ async function scanAndSyncManifestNow(year) {
   await fsp.mkdir(dir, { recursive: true });
   if (year !== BASE_YEAR) invalidateYearsCache();
 
-  const photos = await listDayFiles(dir, SUPPORTED_EXTS);
+  const versions = await listVersions(year);
+  const photos = versions.galeria;
   const thumbs = await listDayFiles(path.join(dir, 'thumbs'), ['.webp']);
   const ogs = await listDayFiles(path.join(dir, 'og'), ['.jpg']);
   const captions = await readJsonFile(path.join(dir, 'captions.json'), {});
@@ -345,7 +381,7 @@ async function scanAndSyncManifestNow(year) {
     const publishAt = Number(yearSchedule[d]);
     if (Number.isFinite(publishAt) && publishAt > now) pending.set(d, publishAt);
     availableDays.push(d);
-    filesByDay[d] = `${rel}/${p.entry}`;
+    filesByDay[d] = `${rel}/${pad4(d)}${p.ext}`; // dirección pública; el archivo está en data/fotos/
     timestampsByDay[d] = p.mtime;
     sizesByDay[d] = p.size;
     // Una variante más antigua que la foto ya no le corresponde
@@ -407,7 +443,7 @@ async function scanAndSyncManifestNow(year) {
     manifest.reflection = (await readJsonFile(reflectionFile(year), {})).text || '';
   }
   await writeJsonAtomic(path.join(dir, 'manifest.json'), manifest);
-  const entry = { manifest, full, sizesByDay, pending };
+  const entry = { manifest, full, sizesByDay, pending, versions };
   manifests.set(year, entry);
   if (published.length && previous.filesByDay) queuePush();
   return entry;
@@ -817,9 +853,8 @@ function yearFromQuery(reqUrl) {
 }
 
 async function handleApiPhotosList(res, year) {
-  const { full: manifest, sizesByDay, pending } = await scanAndSyncManifest(year);
+  const { full: manifest, sizesByDay, pending, versions } = await scanAndSyncManifest(year);
   const total = manifest.totalDays;
-  const originals = new Set(await fsp.readdir(ORIGINALS).catch(() => []));
   const crops = await readJsonFile(RECORTES_PATH, {});
   const occupied = new Set(manifest.availableDays);
 
@@ -846,7 +881,9 @@ async function handleApiPhotosList(res, year) {
       crop: crops[year + '-' + d] || null,
       hasThumb: Boolean(manifest.thumbsByDay[d]),
       hasOg: Boolean(manifest.ogByDay[d]),
-      original: originals.has(originalName(year, d)) ? originalName(year, d) : null,
+      original: versions.original[d] ? path.basename(photoFile(year, d, 'original')) : null,
+      hasSale: Boolean(versions.venta[d]),
+      hasDownload: Boolean(versions.descarga[d]),
       tour: manifest.tourDays.includes(d),
       caption: manifest.captionsByDay[d] || '',
       sizeBytes: sizesByDay[d] || 0,
@@ -883,11 +920,15 @@ async function removeDayVariants(year, day) {
   await removeIfExists(path.join(dir, 'og', `${pad4(day)}.jpg`));
 }
 
+/** Las copias con marco salen de la foto y del recorte: si cambian, el panel las vuelve a preparar. */
+async function removeFramed(year, day) {
+  await removeIfExists(photoFile(year, day, 'venta'));
+  await removeIfExists(photoFile(year, day, 'descarga'));
+}
+
 async function removeDayImageFiles(year, day) {
-  const dir = yearDirAbs(year);
-  for (const ext of SUPPORTED_EXTS) {
-    await removeIfExists(path.join(dir, `${pad4(day)}${ext}`));
-  }
+  for (const ext of SUPPORTED_EXTS) await removeIfExists(photoFile(year, day, 'galeria', ext));
+  await removeFramed(year, day);
   await removeDayVariants(year, day);
 }
 
@@ -959,11 +1000,6 @@ async function writeFileAtomic(finalPath, data) {
     await removeIfExists(tmp).catch(() => {});
     throw err;
   }
-}
-
-function originalName(year, day) {
-  const { dayOfMonth, monthIndex } = formatDayInfo(year, day);
-  return String(dayOfMonth).padStart(2, '0') + '-' + MONTHS_LONG[monthIndex].toLowerCase() + '-' + year + '.jpg';
 }
 
 function viewName(year, day) {
@@ -1070,12 +1106,11 @@ async function handleApiPhotoUpload(body, res, year, day, rawPublishAt, copies =
     return sendJson(res, 400, { error: 'La foto está dañada: no se pudo escribir la fecha. No se ha cambiado nada.' });
   }
 
-  const dir = yearDirAbs(year);
-  await fsp.mkdir(dir, { recursive: true });
   const filename = `${pad4(day)}.webp`;
-  const finalPath = path.join(dir, filename);
+  const finalPath = photoFile(year, day, 'galeria', '.webp');
+  await fsp.mkdir(path.dirname(finalPath), { recursive: true });
 
-  const originalPath = path.join(ORIGINALS, originalName(year, day));
+  const originalPath = photoFile(year, day, 'original');
   const viewPath = path.join(VIEWS, viewName(year, day));
   if (!copies && fs.existsSync(originalPath)) {
     return sendJson(res, 409, { error: 'Actualiza el panel para conservar el original antes de sustituir la foto.' });
@@ -1085,7 +1120,6 @@ async function handleApiPhotoUpload(body, res, year, day, rawPublishAt, copies =
   // anteriores mediante enlaces locales hasta confirmar el último cambio de nombre.
   const files = [];
   if (copies) {
-    await fsp.mkdir(ORIGINALS, { recursive: true });
     await fsp.mkdir(VIEWS, { recursive: true });
     files.push([originalPath, copies.original], [viewPath, copies.view]);
   }
@@ -1132,8 +1166,9 @@ async function handleApiPhotoUpload(body, res, year, day, rawPublishAt, copies =
 
   // Solo con la nueva en su sitio se quitan otras extensiones y las variantes de la anterior
   for (const ext of SUPPORTED_EXTS) {
-    if (ext !== '.webp') await removeIfExists(path.join(dir, `${pad4(day)}${ext}`)).catch(() => {});
+    if (ext !== '.webp') await removeIfExists(photoFile(year, day, 'galeria', ext)).catch(() => {});
   }
+  await removeFramed(year, day);
   await removeDayVariants(year, day).catch(() => {});
 
   const { full: manifest, sizesByDay, pending } = await scanAndSyncManifest(year);
@@ -1150,6 +1185,62 @@ async function handleApiPhotoUpload(body, res, year, day, rawPublishAt, copies =
     publishAt: pending.get(day) || null,
     uploadedCount: manifest.availableDays.length
   });
+}
+
+/* Copias con marco (venta y descarga): las prepara el panel y llegan por bloques, sin EXIF.
+   La de venta puede pesar decenas de MB: se escribe según llega, sin pasar entera por la memoria. */
+const MAX_FRAMED_BYTES = { venta: 256 * MiB, descarga: 8 * MiB };
+const framedUploads = new Map();
+
+async function receiveFramedChunk(body, res, year, day, kind, params) {
+  const offset = Number(params.get('offset'));
+  let id = params.get('id');
+  let session = framedUploads.get(id);
+  const { full } = await getManifest(year);
+  const current = Boolean(full.filesByDay[day]) && params.get('v') === String(full.timestampsByDay[day]);
+  if (!id && offset === 0 && current) {
+    const total = Number(params.get('total'));
+    if (!Number.isSafeInteger(total) || total <= 0 || total > MAX_FRAMED_BYTES[kind]) {
+      return sendJson(res, 413, { error: 'La copia con marco es demasiado grande.' });
+    }
+    if (framedUploads.size >= 8) return sendJson(res, 429, { error: 'Hay demasiadas subidas en curso.' });
+    id = crypto.randomBytes(16).toString('hex');
+    const target = photoFile(year, day, kind);
+    session = { year, day, kind, total, offset: 0, target, file: tempPathFor(target) };
+    framedUploads.set(id, session);
+  }
+  if (!session) return sendJson(res, 409, { error: 'La foto ha cambiado. Recarga el panel.' });
+  clearTimeout(session.timer);
+  const discard = async () => {
+    clearTimeout(session.timer);
+    framedUploads.delete(id);
+    await removeIfExists(session.file).catch(() => {});
+  };
+  let waiting = false;
+  try {
+    if (!current || session.year !== year || session.day !== day || session.kind !== kind ||
+        offset !== session.offset || !body.length || offset + body.length > session.total) {
+      return sendJson(res, 409, { error: 'La foto ha cambiado o la subida se ha cortado. Recarga el panel.' });
+    }
+    if (offset === 0 && !isValidJpegBuffer(body)) return sendJson(res, 400, { error: 'La copia con marco debe ser JPG.' });
+    await fsp.writeFile(session.file, body, { flag: offset ? 'a' : 'wx' });
+    session.offset += body.length;
+    if (session.offset < session.total) {
+      session.timer = setTimeout(discard, 15 * 60 * 1000);
+      session.timer.unref();
+      waiting = true;
+      return sendJson(res, 200, { id, offset: session.offset });
+    }
+    const { size } = await fsp.stat(session.file);
+    if (size !== session.total || body.at(-2) !== 0xff || body.at(-1) !== 0xd9) {
+      return sendJson(res, 400, { error: 'La copia con marco ha llegado incompleta.' });
+    }
+    await fsp.rename(session.file, session.target);
+    await scanAndSyncManifest(year);
+    sendJson(res, 200, { ok: true, year, day, kind });
+  } finally {
+    if (!waiting) await discard();
+  }
 }
 
 async function handleApiVariantUpload(body, res, year, day, kind) {
@@ -1300,9 +1391,8 @@ async function handleApiView(body, res, year, day, params) {
 
 /** Días publicados que conservan el original y el recorte de la galería. */
 async function ventaDays(year) {
-  const { manifest } = await getManifest(year);
-  const originals = new Set(await fsp.readdir(ORIGINALS).catch(() => []));
-  return manifest.fullDays.filter(day => originals.has(originalName(year, day)));
+  const { manifest, versions } = await getManifest(year);
+  return manifest.fullDays.filter(day => versions.original[day]);
 }
 
 /** Ancho y alto de un JPG, leídos de su cabecera. */
@@ -1341,7 +1431,7 @@ async function handleVentaPublic(res, year, day, order) {
     res.writeHead(302, { Location: `https://wa.me/${whatsapp}?text=${encodeURIComponent(text)}`, 'Cache-Control': 'no-store' });
     return res.end();
   }
-  const size = await jpegSize(path.join(ORIGINALS, originalName(year, day)));
+  const size = await jpegSize(photoFile(year, day, 'original'));
   const { w, h } = await cropOf(year, day);
   const long = Math.max(size.width, size.height), short = Math.min(size.width, size.height);
   // El original se guarda sin girar: su sentido sale de la proporción del recorte (1000 × 1430)
@@ -1378,7 +1468,7 @@ async function handleApiProyectoPhoto(body, res) {
   sendJson(res, 200, await readProyecto());
 }
 
-/** Copia de seguridad: descarga images/ y data/ en un .tar.gz. */
+/** Copia de seguridad: images/ y data/ en un .tar.gz. Sin las copias de venta: pesan mucho y el panel las rehace. */
 let backupRunning = false;
 
 function handleApiBackup(res) {
@@ -1391,7 +1481,7 @@ function handleApiBackup(res) {
   const parts = ['images'];
   if (fs.existsSync(DATA_DIR)) parts.push('data');
   const stamp = todayIso();
-  const tar = spawn('tar', ['-czf', '-', '--exclude=*.tmp', '--exclude=data/avisos.json', '-C', ROOT_DIR, ...parts], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const tar = spawn('tar', ['-czf', '-', '--exclude=*.tmp', '--exclude=data/avisos.json', '--exclude=*-venta.jpg', '-C', ROOT_DIR, ...parts], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   tar.stderr.on('data', (chunk) => {
     if (stderr.length < 2000) stderr += chunk;
@@ -1558,17 +1648,13 @@ async function buildPageMeta(year, day, page = null) {
     description = emptyDay
       ? `${info.dayOfMonth} de ${MONTHS_LONG[info.monthIndex].toLowerCase()} de ${year}: la foto de este día aún no se ha publicado.`
       : manifest.captionsByDay[day] || `La foto del ${info.dayLabel.toLowerCase()} de ${year}: ${info.dayOfMonth} de ${MONTHS_LONG[info.monthIndex].toLowerCase()}.`;
-    const imgRel = manifest.ogByDay[day] || manifest.filesByDay[day];
+    const imgRel = manifest.ogByDay[day]; // la foto de la galería no se enlaza: solo se ve dentro de la web
     if (imgRel) {
       image = absoluteUrl(imgRel);
       imageType = IMAGE_TYPES[path.extname(imgRel).toLowerCase()] || imageType;
       imageAlt = manifest.captionsByDay[day]
         ? `${info.dateLabel} ${year}. ${manifest.captionsByDay[day]}`
         : `Fotografía del ${info.dayOfMonth} de ${MONTHS_LONG[info.monthIndex].toLowerCase()} de ${year} en ${SITE_NAME}`;
-      if (!manifest.ogByDay[day]) {
-        imageW = 1000;
-        imageH = 1430;
-      }
     }
   } else if (page === 'proyecto') {
     urlPath = '/proyecto';
@@ -1749,7 +1835,7 @@ async function serveRss(res) {
     const info = formatDayInfo(y, d);
     const link = `${SITE_URL}/${y}/${d}`;
     const caption = manifest.captionsByDay[d] || '';
-    const img = absoluteUrl(manifest.thumbsByDay[d] || manifest.filesByDay[d]);
+    const img = absoluteUrl(manifest.thumbsByDay[d] || 'og.jpg');
     const pub = new Date(Date.UTC(y, 0, d, 12)).toUTCString();
     const html = `<p><a href="${link}"><img src="${img}" alt="${escapeHtml(info.fullLabel)}" /></a></p>${caption ? `<p>${escapeHtml(caption)}</p>` : ''}`;
     return `    <item>
@@ -1832,6 +1918,31 @@ async function isHiddenImage(relPath) {
   if (!isKnownYear(year)) return false;
   const { pending } = await getManifest(year);
   return pending.has(Number.parseInt(m[2], 10));
+}
+
+const GALLERY_RE = /^images\/(?:(\d{4})\/)?(\d{4})(\.(?:webp|jpe?g|png))$/i;
+
+/** Archivo en disco de una dirección pública. La foto de la galería conserva su dirección, pero vive en data/fotos/. */
+function imagePath(relPath) {
+  const m = relPath.match(GALLERY_RE);
+  if (!m) return path.join(ROOT_DIR, relPath);
+  const year = m[1] ? Number(m[1]) : BASE_YEAR, day = Number(m[2]);
+  return isKnownYear(year) && isValidDay(year, day) ? photoFile(year, day, 'galeria', m[3].toLowerCase()) : null;
+}
+
+/** La foto de la galería solo se entrega como imagen dentro de la propia web. */
+function isInPage(req) {
+  const dest = req.headers['sec-fetch-dest'];
+  if (dest) return dest === 'image' && req.headers['sec-fetch-site'] === 'same-origin';
+  // Navegadores antiguos (Safari anterior a 16.4) no mandan esas cabeceras
+  try { return new URL(req.headers.referer).host === req.headers.host; } catch { return false; }
+}
+
+/** Petición que no sale del código de la propia web (dirección abierta a mano, enlace desde fuera…). */
+function isOutsideRequest(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site) return site !== 'same-origin' || req.headers['sec-fetch-dest'] !== 'empty';
+  try { return new URL(req.headers.referer).host !== req.headers.host; } catch { return true; }
 }
 
 const PHOTO_RE = /^images\/(?:(\d{4})\/)?(?:thumbs\/)?(\d{4})\.(?:webp|jpe?g|png)$/i;
@@ -1928,7 +2039,8 @@ function latestPublication() {
       if (latest && (time < latest.time || (time === latest.time && year * 1000 + day < latest.year * 1000 + latest.day))) continue;
       latest = { year, day, time, label: formatDayInfo(year, day).fullLabel,
         url: '/' + year + '/' + day,
-        image: '/' + manifest.filesByDay[day] + '?v=' + manifest.timestampsByDay[day] };
+        // Miniatura: el widget del móvil la pide desde fuera de la web
+        image: '/' + (manifest.thumbsByDay[day] || manifest.ogByDay[day] || 'og.jpg') };
     }
   }
   return latest;
@@ -2115,7 +2227,9 @@ const server = http.createServer(async (req, res) => {
           notFound(res);
           return;
         }
-        await serveStaticFile(res, path.join(ROOT_DIR, rel), method, false, 'private, no-store');
+        const file = imagePath(rel);
+        if (!file) return notFound(res);
+        await serveStaticFile(res, file, method, false, 'private, no-store');
         return;
       }
 
@@ -2144,7 +2258,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption|schedule|tour|original|bundle|vista))?$/);
+      const photoMatch = pathname.match(/^\/api\/admin\/photos\/(\d+)(?:\/(thumb|og|caption|schedule|tour|original|venta|descarga|bundle|vista))?$/);
       if (photoMatch) {
         const day = Number.parseInt(photoMatch[1], 10);
         const sub = photoMatch[2] || null;
@@ -2162,10 +2276,15 @@ const server = http.createServer(async (req, res) => {
           await serialized(() => handleApiView(body, res, year, day, reqUrl.searchParams));
           return;
         }
-        if (sub === 'original' && (method === 'GET' || method === 'HEAD')) {
-          const name = originalName(year, day);
-          res.setHeader('Content-Disposition', 'attachment; filename="' + name + '"');
-          await serveStaticFile(res, path.join(ORIGINALS, name), method, false, 'private, no-store');
+        if (['original', 'venta', 'descarga'].includes(sub) && (method === 'GET' || method === 'HEAD')) {
+          const file = photoFile(year, day, sub);
+          if (fs.existsSync(file)) res.setHeader('Content-Disposition', 'attachment; filename="' + path.basename(file) + '"');
+          await serveStaticFile(res, file, method, false, 'private, no-store');
+          return;
+        }
+        if ((sub === 'venta' || sub === 'descarga') && method === 'POST') {
+          const body = await readRequestBody(req, MiB);
+          await serialized(() => receiveFramedChunk(body, res, year, day, sub, reqUrl.searchParams));
           return;
         }
         if (sub === 'bundle' && method === 'POST') {
@@ -2241,6 +2360,27 @@ const server = http.createServer(async (req, res) => {
         const { manifest } = await getManifest(year);
         if (!manifest.fullDays.includes(day)) return notFound(res);
         await serveStaticFile(res, path.join(VIEWS, viewName(year, day)), method, false, 'private, no-store');
+      });
+      return;
+    }
+
+    // Única versión que se descarga: la pide el botón de la web. Abrir la dirección lleva a la foto.
+    const freeMatch = pathname.match(/^\/api\/descarga\/(\d{4})\/(\d{1,3})$/);
+    if (freeMatch && (method === 'GET' || method === 'HEAD')) {
+      const year = Number(freeMatch[1]), day = Number(freeMatch[2]);
+      if (!isKnownYear(year) || !isValidDay(year, day)) return notFound(res);
+      if (isOutsideRequest(req)) {
+        res.writeHead(302, { Location: `/${year}/${day}`, 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      await serialized(async () => {
+        const { manifest, versions } = await getManifest(year);
+        // 204: aún sin preparar (o sin publicar); la web enmarca la foto en el momento
+        if (!manifest.filesByDay[day] || !versions.descarga[day]) {
+          res.writeHead(204, { 'Cache-Control': 'no-store' });
+          return res.end();
+        }
+        await serveStaticFile(res, photoFile(year, day, 'descarga'), method, false, 'private, no-store');
       });
       return;
     }
@@ -2345,6 +2485,14 @@ const server = http.createServer(async (req, res) => {
       res.end();
       return;
     }
+    if (GALLERY_RE.test(relPath)) {
+      const file = imagePath(relPath);
+      if (!file || !isInPage(req)) return notFound(res);
+      // «private»: solo la guarda el navegador, nunca un proxy intermedio que la serviría sin mirar quién la pide
+      await serveStaticFile(res, file, method, false,
+        reqUrl.searchParams.has('v') ? 'private, max-age=31536000, immutable' : 'private, no-store');
+      return;
+    }
     await serveStaticFile(res, path.join(ROOT_DIR, relPath), method, reqUrl.searchParams.has('v'));
   } catch (err) {
     const status = err?.statusCode || 500;
@@ -2358,6 +2506,64 @@ const server = http.createServer(async (req, res) => {
     }
   }
 });
+
+/** Mueve un archivo sin pisar nunca otro: si el destino ya existe y es distinto, deja los dos donde están. */
+async function moveWithoutOverwrite(from, to) {
+  await fsp.mkdir(path.dirname(to), { recursive: true });
+  try {
+    await fsp.link(from, to); // mismo archivo con dos nombres: no se copia ni se pierde nada
+  } catch (err) {
+    if (err.code !== 'EEXIST') {
+      // Otro disco, o uno sin enlaces: copia aparte y se comprueba antes de darla por buena
+      const { atime, mtime } = await fsp.stat(from);
+      const tmp = tempPathFor(to);
+      try {
+        await fsp.copyFile(from, tmp);
+        await fsp.utimes(tmp, atime, mtime);
+        if (!fs.existsSync(to)) await fsp.rename(tmp, to);
+      } finally { await removeIfExists(tmp); }
+    }
+    const [a, b] = await Promise.all([from, to].map(file => fsp.readFile(file)));
+    if (!a.equals(b)) return false;
+  }
+  await fsp.unlink(from);
+  return true;
+}
+
+/** Pasa a data/fotos/ las fotos guardadas con la organización anterior (images/ y data/originales/). */
+async function organizePhotos() {
+  const jobs = [];
+  for (const year of [BASE_YEAR, ...yearsOnDisk()]) {
+    for (const name of await fsp.readdir(yearDirAbs(year)).catch(() => [])) {
+      const m = name.match(/^(\d{4})(\.(?:webp|jpe?g|png))$/i);
+      if (m && isValidDay(year, Number(m[1]))) {
+        jobs.push([path.join(yearDirAbs(year), name), photoFile(year, Number(m[1]), 'galeria', m[2].toLowerCase())]);
+      }
+    }
+  }
+  const before = path.join(DATA_DIR, 'originales');
+  for (const name of await fsp.readdir(before).catch(() => [])) {
+    const m = name.match(/^(\d\d)-([a-z]+)-(\d{4})\.jpg$/);
+    const month = m ? MONTHS_LONG.findIndex(label => label.toLowerCase() === m[2]) : -1;
+    if (month < 0) continue;
+    const year = Number(m[3]);
+    const day = Math.round((Date.UTC(year, month, Number(m[1])) - Date.UTC(year, 0, 1)) / 86400000) + 1;
+    if (isValidDay(year, day)) jobs.push([path.join(before, name), photoFile(year, day, 'original')]);
+  }
+  let moved = 0;
+  for (const [from, to] of jobs) {
+    try {
+      if (await moveWithoutOverwrite(from, to)) moved++;
+      else console.warn(`Sin mover: ya hay otra versión de ${path.relative(ROOT_DIR, from)} en ${path.relative(ROOT_DIR, to)}.`);
+    } catch (err) {
+      console.error(`Sin mover: ${path.relative(ROOT_DIR, from)} (${err.message}).`);
+    }
+  }
+  if (jobs.length) console.log(`Fotos organizadas por año y mes en data/fotos/: ${moved} de ${jobs.length}.`);
+  await fsp.rmdir(before).catch(() => {}); // solo se borra si ha quedado vacía
+}
+
+await organizePhotos();
 
 // Sincroniza los manifests al arrancar para reflejar cualquier foto ya existente
 for (const year of adminYears()) {

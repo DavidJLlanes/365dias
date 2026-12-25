@@ -25,7 +25,8 @@ mkdir -p "$BACKUP_DIR"
 PARTS=(images)
 [ -d "$APP_DIR/data" ] && PARTS+=(data)
 
-tar -czf "$TARGET.tmp" -C "$APP_DIR" "${PARTS[@]}"
+# Las copias de venta (-venta.jpg) pesan mucho y el panel las rehace a partir del original
+tar -czf "$TARGET.tmp" --exclude='*-venta.jpg' -C "$APP_DIR" "${PARTS[@]}"
 mv "$TARGET.tmp" "$TARGET"
 echo "$(date '+%F %T') copia creada: $TARGET ($(du -h "$TARGET" | cut -f1))"
 
