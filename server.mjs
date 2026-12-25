@@ -712,6 +712,16 @@ function sessionCookie(req, value, maxAge) {
   return `${SESSION_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`;
 }
 
+/* Estreno: hasta las 00:00 del 1 de enero de 2027 (hora peninsular) solo se ve la portada.
+   Con la sesión del panel abierta se puede seguir entrando en la sala para probarla. */
+const OPENING = Date.UTC(2026, 11, 31, 23);
+
+/** 'abierta' (ya se estrenó), 'previa' (aún no, pero es el autor) o 'cerrada'. */
+function openingState(req) {
+  if (Date.now() >= OPENING) return 'abierta';
+  return ADMIN_PASSWORD && hasValidSession(req) ? 'previa' : 'cerrada';
+}
+
 function markTrusted(ip) {
   authFails.delete(ip);
   if (trustedIps.size < 50 || trustedIps.has(ip)) trustedIps.set(ip, Date.now());
@@ -1689,7 +1699,7 @@ function absoluteUrl(relPath) {
   return `${SITE_URL}/${String(relPath).replace(/^\/+/, '')}`;
 }
 
-async function buildPageMeta(year, day, page = null) {
+async function buildPageMeta(year, day, page = null, opening = 'abierta') {
   const { manifest } = await getManifest(year);
   const years = await publicYears();
   let title = `${SITE_NAME} — Una foto cada día`;
@@ -1756,7 +1766,8 @@ async function buildPageMeta(year, day, page = null) {
     day: day || null,
     years,
     totalDays: manifest.totalDays,
-    page
+    page,
+    opening
   };
 
   const tags = [
@@ -1792,9 +1803,9 @@ async function buildPageMeta(year, day, page = null) {
   return tags.join('\n  ');
 }
 
-async function servePage(res, method, year, day = null, page = null) {
+async function servePage(req, res, method, year, day = null, page = null) {
   const template = await getIndexTemplate();
-  const meta = await buildPageMeta(year, day, page);
+  const meta = await buildPageMeta(year, day, page, openingState(req));
   // Con función: un «$&» o «$'» en un pie de foto no se interpreta como patrón de reemplazo
   const html = template.replace(/<!--SEO:START-->[\s\S]*?<!--SEO:END-->/, () => meta);
   if (method === 'HEAD') {
@@ -1927,7 +1938,7 @@ ${xmlItems}
 
 async function serveSitemap(res) {
   const urls = [`${SITE_URL}/`, `${SITE_URL}/proyecto`];
-  for (const y of await publicYears()) {
+  for (const y of Date.now() < OPENING ? [] : await publicYears()) {
     const { manifest } = await getManifest(y);
     urls.push(`${SITE_URL}/${y}`, `${SITE_URL}/archivo/${y}`);
     for (const d of manifest.availableDays) urls.push(`${SITE_URL}/${y}/${d}`);
@@ -2480,7 +2491,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/' || pathname === '/index.html') {
-      await servePage(res, method, await defaultPublicYear());
+      await servePage(req, res, method, await defaultPublicYear());
+      return;
+    }
+
+    // Antes del estreno, los enlaces a la sala y al archivo llevan a la portada
+    if (/^\/(?:\d{4}|archivo)(?:\/|$)/.test(pathname) && openingState(req) === 'cerrada') {
+      res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+      res.end();
       return;
     }
 
@@ -2498,12 +2516,12 @@ const server = http.createServer(async (req, res) => {
         notFound(res);
         return;
       }
-      await servePage(res, method, year, day);
+      await servePage(req, res, method, year, day);
       return;
     }
 
     if (pathname === '/proyecto' || pathname === '/proyecto/') {
-      await servePage(res, method, await defaultPublicYear(), null, 'proyecto');
+      await servePage(req, res, method, await defaultPublicYear(), null, 'proyecto');
       return;
     }
 

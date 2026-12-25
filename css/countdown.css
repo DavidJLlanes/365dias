@@ -1,0 +1,41 @@
+/* Cuenta atrás de la portada hasta 2027 (js/countdown.js) */
+.countdown[hidden] { display: none; }
+.countdown-title {
+  margin: 0 0 20px;
+  font: 400 10px/1.4 var(--sans);
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+}
+.countdown-units { display: flex; justify-content: center; }
+.countdown-units > div { width: clamp(68px, 19vw, 92px); }
+.countdown-units > div + div { border-left: 1px solid rgba(255, 255, 255, 0.14); }
+.countdown-units :is(b, span) { display: block; }
+.countdown-units b {
+  font: 300 clamp(30px, 4vw, 40px)/1 var(--serif);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: rgba(255, 255, 255, 0.92);
+}
+.countdown-units span {
+  margin-top: 9px;
+  font: 400 10px/1 var(--sans);
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  color: rgba(255, 255, 255, 0.5);
+}
+#intro-overlay .countdown { opacity: 0; }
+#intro-overlay.is-playing .countdown { animation: cine-fade-up 1.6s var(--ease-cine) 1.5s both; }
+/* «Entrar» y «Mi visita», apagados hasta el estreno; al abrirse se encienden despacio */
+.intro-btn-label { transition: color 1.6s ease; }
+.intro-enter-btn:disabled, .intro-links .intro-project-link:disabled { pointer-events: none; }
+.intro-enter-btn:disabled .intro-btn-label, .intro-links .intro-project-link:disabled { color: rgba(255, 255, 255, 0.24); }
+.intro-enter-btn:disabled .intro-btn-line { width: 22px; background: rgba(255, 255, 255, 0.18); }
+.intro-links .intro-project-link:disabled::after { opacity: 0.3; }
+@media (max-height: 480px) {
+  .countdown-title { margin-bottom: 12px; }
+  .intro-content:has(.countdown:not([hidden])) { gap: 16px; padding-bottom: 56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #intro-overlay.is-playing .countdown { animation-duration: 0.01ms; animation-delay: 0s; }
+}
