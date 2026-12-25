@@ -12,6 +12,7 @@ const WEBP_QUALITY = GALLERY_CONFIG.photoWebpQuality || 0.8;
 const THUMB_W = 200;
 const THUMB_H = 286;
 const VIEW_SIDE = 2000; // copia para pantalla: lejos del original, que es lo que se vende
+const DELETE_WARNING = 'Se borrará para siempre: la foto, el original, su texto, sus visitas y todas sus copias del servidor. No se puede deshacer.';
 const SALE_LABEL = 'Descargar copia de venta';
 const OG_W = 1200;
 const OG_H = 630;
@@ -176,6 +177,7 @@ class AdminApp {
     this.bindEvents();
     this.loadPhotos(true).then(() => this.completePhotos());
     this.loadStats();
+    this.watchBackup();
     this.loadProyecto();
     this.initSaleSettings();
   }
@@ -521,9 +523,10 @@ class AdminApp {
       }
       this.deletePhotoConfirm = true;
       this.deletePhotoBtn.classList.add('is-confirming');
-      this.deletePhotoBtn.textContent = 'Pulsa otra vez para eliminar';
+      this.deletePhotoBtn.textContent = 'Pulsa otra vez para borrar para siempre';
+      this.showToast(DELETE_WARNING, 'error', 8000);
       clearTimeout(this.deletePhotoTimer);
-      this.deletePhotoTimer = setTimeout(() => this.resetDeletePhotoBtn(), 3500);
+      this.deletePhotoTimer = setTimeout(() => this.resetDeletePhotoBtn(), 8000);
     });
 
     // Filtros del gestor
@@ -641,6 +644,34 @@ class AdminApp {
       }
     } catch {
       // Sin estadísticas no pasa nada
+    }
+  }
+
+  /** Sigue la copia automática hasta que termina. Avisa si falla: la foto está guardada, pero sin copia. */
+  async watchBackup() {
+    if (this.watchingBackup) return;
+    this.watchingBackup = true;
+    const el = document.getElementById('backup-status');
+    try {
+      for (;;) {
+        const res = await fetch('/api/admin/backup/estado', { cache: 'no-store' });
+        if (!res.ok) return;
+        const { enabled, running, lastAt, error } = await readJson(res);
+        el.classList.toggle('is-error', Boolean(error) && !running);
+        if (!enabled) el.textContent = 'La copia automática está desactivada en este servidor.';
+        else if (running) el.textContent = 'Copiando las fotos nuevas…';
+        else if (error) el.textContent = 'La última copia automática ha fallado. ' + error;
+        else if (lastAt) el.textContent = 'Última copia automática: ' + new Date(lastAt).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' });
+        if (!running) {
+          if (error) this.showToast('La copia automática ha fallado. ' + error, 'error');
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+    } catch {
+      // Sin conexión se queda el último estado conocido
+    } finally {
+      this.watchingBackup = false;
     }
   }
 
@@ -896,7 +927,7 @@ class AdminApp {
     this.selectedDayTitleEl.textContent = this.years.length > 1 ? `${info.fullLabel} ${this.year}` : info.fullLabel;
     this.resetDeletePhotoBtn();
     this.cards.hidden = !info.hasPhoto;
-    this.deletePhotoBtn.hidden = !info.hasPhoto;
+    this.deletePhotoBtn.hidden = !info.hasPhoto && !info.original;
     const link = document.getElementById('download-original');
     link.hidden = !info.original;
     if (info.original) {
@@ -1304,7 +1335,8 @@ class AdminApp {
       this.clearCropper();
       await this.loadPhotos(false);
 
-      this.completePhotos();
+      this.completePhotos().finally(() => this.watchBackup());
+      this.watchBackup();
 
       // Si el marco estaba vacío, avanza al siguiente libre a partir del 1 de enero
       if (wasEmpty) {
@@ -1337,7 +1369,8 @@ class AdminApp {
 
       this.deleteConfirmDay = null;
       await this.loadPhotos(false);
-      this.showToast(`Foto del Día ${day} eliminada`, 'ok');
+      this.showToast(`Día ${day} borrado de la web y de las copias`, 'ok');
+      this.watchBackup();
     } catch (err) {
       this.showToast(err.message || 'Error al eliminar la fotografía', 'error');
     }
@@ -1422,19 +1455,20 @@ class AdminApp {
         delBtn.type = 'button';
         const isConfirming = this.deleteConfirmDay === p.day;
         delBtn.className = isConfirming ? 'btn btn-danger btn-sm' : 'btn btn-ghost btn-sm';
-        delBtn.textContent = isConfirming ? 'Confirmar' : 'Eliminar';
+        delBtn.textContent = isConfirming ? 'Borrar para siempre' : 'Eliminar';
         delBtn.addEventListener('click', () => {
           if (this.deleteConfirmDay === p.day) {
             clearTimeout(this.deleteConfirmTimer);
             this.deleteDayPhoto(p.day);
           } else {
             this.deleteConfirmDay = p.day;
+            this.showToast(DELETE_WARNING, 'error', 8000);
             this.renderDaysGrid();
             clearTimeout(this.deleteConfirmTimer);
             this.deleteConfirmTimer = setTimeout(() => {
               this.deleteConfirmDay = null;
               this.renderDaysGrid();
-            }, 3500);
+            }, 8000);
           }
         });
         actions.appendChild(delBtn);
@@ -1688,14 +1722,14 @@ class AdminApp {
     }
   }
 
-  showToast(message, type = 'ok') {
+  showToast(message, type = 'ok', ms = 3600) {
     clearTimeout(this.toastTimer);
     this.toastEl.textContent = message;
     this.toastEl.className = `toast ${type === 'error' ? 'is-error' : 'is-ok'}`;
     this.toastEl.hidden = false;
     this.toastTimer = setTimeout(() => {
       this.toastEl.hidden = true;
-    }, 3600);
+    }, ms);
   }
 }
 

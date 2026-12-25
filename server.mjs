@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { setPhotoDate } from './js/exif-date.js';
+import { createAutoBackup } from './backup.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -35,6 +36,9 @@ const ADMIN_LOCKED = !ADMIN_PASSWORD && (IS_PRODUCTION || !IS_LOOPBACK_HOST);
 const SITE_NAME = '365Fotos.es';
 const SITE_URL = (process.env.SITE_URL || 'https://365fotos.es').replace(/\/+$/, '');
 const TIME_ZONE = process.env.TZ_SITE || 'Europe/Madrid';
+// Copia automática tras cada cambio en las fotos. En local (sin contraseña) solo si se indica BACKUP_DIR.
+const BACKUP_DIR = process.env.BACKUP_DIR || (ADMIN_PASSWORD ? '/var/backups/365fotos' : '');
+const autoBackup = createAutoBackup({ root: ROOT_DIR, dir: BACKUP_DIR, timeZone: TIME_ZONE });
 // 2027 es el primer año: sus fotos viven en images/. Los siguientes, en images/AAAA/.
 const BASE_YEAR = 2027;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -926,12 +930,6 @@ async function removeFramed(year, day) {
   await removeIfExists(photoFile(year, day, 'descarga'));
 }
 
-async function removeDayImageFiles(year, day) {
-  for (const ext of SUPPORTED_EXTS) await removeIfExists(photoFile(year, day, 'galeria', ext));
-  await removeFramed(year, day);
-  await removeDayVariants(year, day);
-}
-
 function tourFile(year) {
   return path.join(DATA_DIR, 'paseo-' + year + '.json');
 }
@@ -1050,6 +1048,7 @@ async function receivePhotoChunk(body, res, year, day, params) {
     if (session.offset < session.total) {
       session.timer = setTimeout(discard, 15 * 60 * 1000);
       session.timer.unref();
+      res.partialUpload = true;
       return sendJson(res, 200, { id, offset: session.offset });
     }
     const bytes = await fsp.readFile(session.file);
@@ -1229,6 +1228,7 @@ async function receiveFramedChunk(body, res, year, day, kind, params) {
       session.timer = setTimeout(discard, 15 * 60 * 1000);
       session.timer.unref();
       waiting = true;
+      res.partialUpload = true;
       return sendJson(res, 200, { id, offset: session.offset });
     }
     const { size } = await fsp.stat(session.file);
@@ -1309,14 +1309,35 @@ async function handleApiSchedule(body, res, year, day) {
   sendJson(res, 200, { ok: true, year, day, publishAt: pending.get(day) || null });
 }
 
+/** Todo lo que puede haber en disco de una foto, también con la organización anterior a data/fotos/. */
+function allPhotoFiles(year, day) {
+  const dir = yearDirAbs(year);
+  const { dayOfMonth, monthIndex } = formatDayInfo(year, day);
+  const oldOriginal = `${String(dayOfMonth).padStart(2, '0')}-${MONTHS_LONG[monthIndex].toLowerCase()}-${year}.jpg`;
+  return [
+    ...['original', 'venta', 'descarga'].map(version => photoFile(year, day, version)),
+    ...SUPPORTED_EXTS.flatMap(ext => [photoFile(year, day, 'galeria', ext), path.join(dir, pad4(day) + ext)]),
+    path.join(dir, 'thumbs', `${pad4(day)}.webp`),
+    path.join(dir, 'og', `${pad4(day)}.jpg`),
+    path.join(VIEWS, viewName(year, day)),
+    path.join(DATA_DIR, 'originales', oldOriginal)
+  ];
+}
+
+/** Elimina una foto para siempre: sus archivos, su texto, su programación, sus visitas y sus copias. */
 async function handleApiPhotoDelete(res, year, day) {
-  await removeDayImageFiles(year, day);
-  // Retirar una publicación no destruye el archivo privado del fotógrafo.
-  await removeIfExists(path.join(VIEWS, viewName(year, day)));
-  await writeCrop(year, day, null);
-  await writeCaption(year, day, '');
-  await writeTourPick(year, day, false);
-  await setPublishAt(year, day, null);
+  const files = allPhotoFiles(year, day);
+  const rels = files.map(file => path.relative(ROOT_DIR, file).split(path.sep).join('/'));
+  await autoBackup.removePhoto(rels, async () => {
+    for (const file of files) await removeIfExists(file);
+    await writeCrop(year, day, null);
+    await writeCaption(year, day, '');
+    await writeTourPick(year, day, false);
+    await setPublishAt(year, day, null);
+    delete stats.photos[`${year}/${day}`];
+    statsDirty = true;
+    await flushStats();
+  });
   const { full: manifest } = await scanAndSyncManifest(year);
   sendJson(res, 200, {
     ok: true,
@@ -2192,6 +2213,7 @@ const server = http.createServer(async (req, res) => {
         handleApiBackup(res);
         return;
       }
+      if (pathname === '/api/admin/backup/estado' && method === 'GET') return sendJson(res, 200, autoBackup.status());
       if (pathname === '/api/admin/venta') {
         if (method === 'PUT') {
           const body = await readRequestBody(req, 1024);
@@ -2265,6 +2287,10 @@ const server = http.createServer(async (req, res) => {
         if (!isValidDay(year, day)) {
           sendJson(res, 400, { error: `Día fuera de rango (1..${daysInYear(year)}).` });
           return;
+        }
+        // Los bloques intermedios de una subida (con id) aún no han cambiado ninguna foto
+        if (method !== 'GET' && method !== 'HEAD') {
+          res.on('finish', () => { if (res.statusCode === 200 && !res.partialUpload) autoBackup.request(); });
         }
         // El cuerpo se recibe antes de entrar en la cola: una subida lenta desde el móvil
         // no deja esperando al resto de cambios del panel
@@ -2593,6 +2619,7 @@ process.on('SIGTERM', shutdown);
 
 server.listen(PORT, HOST, () => {
   console.log(`Servidor ${SITE_NAME} activo en http://${HOST}:${PORT}`);
+  autoBackup.request(); // copia las fotos que ya había y lo que quedara a medias en un reinicio
   if (ADMIN_LOCKED) {
     console.warn('AVISO: /admin está desactivado porque falta ADMIN_PASSWORD fuera de local.');
   } else {
