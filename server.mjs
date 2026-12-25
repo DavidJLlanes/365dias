@@ -1572,7 +1572,7 @@ async function serveArchive(res, year) {
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/css/archivo.css?v=1" />
+  <link rel="stylesheet" href="/css/archivo.css?v=2" />
 </head>
 <body>
   <header class="a-top">
@@ -1692,6 +1692,18 @@ async function isHiddenImage(relPath) {
   if (!isKnownYear(year)) return false;
   const { pending } = await getManifest(year);
   return pending.has(Number.parseInt(m[2], 10));
+}
+
+const PHOTO_RE = /^images\/(?:(\d{4})\/)?(?:thumbs\/)?(\d{4})\.(?:webp|jpe?g|png)$/i;
+
+/** Una foto suelta abierta en una pestaña (o en un marco) lleva a su página: se descarga enmarcada desde allí.
+    Las imágenes de og/ quedan fuera: son las de la vista previa al compartir el enlace. */
+function photoPageFor(req, relPath) {
+  const m = relPath.match(PHOTO_RE);
+  const dest = req.headers['sec-fetch-dest'];
+  if (!m || !['document', 'iframe', 'frame', 'embed', 'object'].includes(dest)) return null;
+  const year = m[1] ? Number(m[1]) : BASE_YEAR, day = Number(m[2]);
+  return isKnownYear(year) && isValidDay(year, day) ? `/${year}/${day}` : null;
 }
 
 async function serveStaticFile(res, absPath, method = 'GET', hasVersion = false, cacheOverride = null) {
@@ -2069,6 +2081,9 @@ const server = http.createServer(async (req, res) => {
     if (viewMatch && (method === 'GET' || method === 'HEAD')) {
       const year = Number(viewMatch[1]), day = Number(viewMatch[2]);
       if (!isKnownYear(year) || !isValidDay(year, day)) return notFound(res);
+      // La foto grande solo se entrega como imagen dentro de la propia web. Un navegador antiguo
+      // que no mande estas cabeceras se queda con la versión del cuadro.
+      if (req.headers['sec-fetch-dest'] !== 'image' || req.headers['sec-fetch-site'] !== 'same-origin') return notFound(res);
       await serialized(async () => {
         const { manifest } = await getManifest(year);
         if (!manifest.fullDays.includes(day)) return notFound(res);
@@ -2160,6 +2175,13 @@ const server = http.createServer(async (req, res) => {
     const relPath = pathname.replace(/^\/+/, '');
     if (!isPublicPath(relPath) || (await isHiddenImage(relPath))) {
       notFound(res);
+      return;
+    }
+    if (PHOTO_RE.test(relPath)) res.setHeader('Vary', 'Sec-Fetch-Dest');
+    const photoPage = photoPageFor(req, relPath);
+    if (photoPage) {
+      res.writeHead(302, { Location: photoPage, 'Cache-Control': 'no-store' });
+      res.end();
       return;
     }
     await serveStaticFile(res, path.join(ROOT_DIR, relPath), method, reqUrl.searchParams.has('v'));

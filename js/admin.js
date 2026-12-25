@@ -1,4 +1,4 @@
-import { openCards } from './cards.js?v=48';
+import { openCards } from './cards.js?v=50';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
 
