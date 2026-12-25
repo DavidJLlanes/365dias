@@ -63,13 +63,14 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin) {
     if (isPrivate(url)) return;
+    // Las fotos (también con ?v=) se quedan en la caché HTTP del navegador, que sí sabe
+    // liberar espacio; guardarlas aquí llenaba el móvil con cientos de MB
+    // (y una foto abierta sola en una pestaña la redirige el servidor a su página).
+    if (url.pathname.startsWith('/images/')) return;
     if (request.mode === 'navigate') {
       event.respondWith(networkFirstPage(request));
       return;
     }
-    // Las fotos (también con ?v=) se quedan en la caché HTTP del navegador, que sí sabe
-    // liberar espacio; guardarlas aquí llenaba el móvil con cientos de MB
-    if (url.pathname.startsWith('/images/')) return;
     // Archivos versionados (?v=), librerías con versión en la carpeta, fuentes e iconos no cambian sin cambiar de URL
     if (url.searchParams.has('v') || /^\/js\/vendor\/[a-z0-9]+-\d+\.\d+\.\d+\//i.test(url.pathname)
       || url.pathname.startsWith('/fonts/') || url.pathname.startsWith('/icons/')) {

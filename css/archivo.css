@@ -157,3 +157,5 @@ body {
     gap: 12px 8px;
   }
 }
+
+.a-grid img { -webkit-touch-callout: none; -webkit-user-drag: none; }

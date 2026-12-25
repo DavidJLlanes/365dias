@@ -1190,3 +1190,7 @@ body.hud-visible #audio-toggle {
     gap: 4px;
   }
 }
+
+/* iPhone: dejar el dedo sobre una foto no abre el menú de guardar */
+img { -webkit-touch-callout: none; }
+.card-proof canvas { -webkit-touch-callout: default; }

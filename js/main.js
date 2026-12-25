@@ -9,6 +9,14 @@ import { initCustomCursor } from './cursor.js?v=42';
 import { ProjectPage } from './proyecto.js?v=42';
 import { GALLERY_CONFIG, SITE_TITLE, formatDayInfo, setGalleryYear, readBoot } from './config.js?v=42';
 
+// Las fotos se descargan enmarcadas desde «Compartir»: ni menú de guardar ni arrastrar.
+// La tarjeta ya enmarcada (.card-proof) sí se puede guardar desde su menú.
+for (const type of ['contextmenu', 'dragstart']) {
+  document.addEventListener(type, e => {
+    if (e.target.closest?.('img, canvas, #photo-viewer, .cal-m-tile') && !e.target.closest('.card-proof')) e.preventDefault();
+  });
+}
+
 /** Año y día pedidos: los da el servidor en el bloque #boot-365 o se leen de la ruta /AAAA/N. */
 function readRoute() {
   const boot = readBoot();
@@ -354,7 +362,7 @@ async function bootstrap() {
   document.getElementById('startup-archive')?.remove();
   sendHit({ y: year });
   // Las herramientas de visita no bloquean la entrada a la sala.
-  if (document.getElementById('visit-open')) import('./visits.js?v=49').then(({ initVisits }) => {
+  if (document.getElementById('visit-open')) import('./visits.js?v=50').then(({ initVisits }) => {
     visits = initVisits({
       year, catalog: textureManager, current: () => gallery.activeDay, linkShare: shareLink,
       refresh: refreshGalleryIfChanged,

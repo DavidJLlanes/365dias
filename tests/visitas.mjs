@@ -1,6 +1,6 @@
 import { birthday, visitHistory } from '../js/visits.js';
 import { complete, dominant, projectRing } from '../js/finale.js';
-import { paintCard } from '../js/cards.js';
+import { cardCaption, frameLayout, wallLayout } from '../js/cards.js';
 import assert from 'node:assert/strict';
 const store=new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)} });
@@ -29,12 +29,16 @@ for (const n of [365,366]){
  }
 }
 assert.equal(dominant([34,68,200,255,36,68,200,255,0,0,0,255]),'rgb(35,68,200)');
-for (const h of [1920,1350,1080]) for (const [width,height] of [[4200,1600],[1200,3000],[999,999]]){
- const draws=[],texts=[];
- const ctx={fillRect(){},drawImage:(...args)=>draws.push(args),fillText:t=>texts.push(t)};
- paintCard(ctx,{width,height},{width:2048,height:682},2028,60,h);
- assert.equal(draws.length,2);
- for(const [img,x,y,w,ht] of draws){assert(x>=0&&y>=0&&x+w<=1080&&y+ht<=h);assert(Math.abs(w/ht-img.width/img.height)<0.02)}
- assert.deepEqual(texts,['365Fotos.es','DÍA   060','29 de febrero de 2028']);
+for (const [width,height] of [[4200,1600],[1200,3000],[999,999],[1000,1430]]) {
+ const frame=frameLayout({width,height}), p=frame.photo;
+ assert(p.x>0&&p.y>0&&p.x+p.w<frame.width&&p.y+p.h<frame.height);
+ assert(Math.abs(p.w/p.h-width/height)<0.02);
+ for (const h of [1920,1350,1080]) {
+  const w=wallLayout(frame,h);
+  assert(w.x>=0&&w.y>=0&&w.x+w.w<=1080&&w.y+w.h<=h);
+  assert(Math.abs(w.w/w.h-frame.width/frame.height)<0.02);
+ }
 }
-console.log('OK: visits, favorites, date validation, private history per year, all 9 card layouts, finale 365/366, dominant colors');
+assert.equal(cardCaption(2028,60),'29 DE FEBRERO DE 2028   ·   060 / 366');
+assert.equal(cardCaption(2027,1),'1 DE ENERO DE 2027   ·   001 / 365');
+console.log('OK: visits, favorites, date validation, private history per year, frame and wall layouts, finale 365/366, dominant colors');
