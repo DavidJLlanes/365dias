@@ -51,7 +51,7 @@ data/fotos/2027/01-enero/
 ```
 
 - Al guardar una foto se envían el original y la de la galería. Después el panel prepara las dos con marco y las sube. Si se cierra antes, las completa al volver a abrirse.
-- Al cambiar la foto o el recorte, las copias con marco se rehacen. Al retirar una publicación solo se conserva el original.
+- Al cambiar la foto o el recorte, las copias con marco se rehacen. «Eliminar foto» borra las cuatro.
 - Al arrancar, el servidor pasa a esta carpeta las fotos guardadas con la organización anterior (`images/0003.webp` y `data/originales/03-enero-2027.jpg`) sin sobrescribir nada.
 - La galería pide su foto en `/images/0003.webp`, una dirección sin archivo detrás: abierta en una pestaña lleva a la página de la foto y desde fuera de la web da 404.
 
@@ -65,7 +65,7 @@ El resto de formatos se convierte a JPEG a resolución completa sobre fondo negr
 
 La sala usa el recorte vertical. El visor carga bajo demanda una copia del mismo recorte de hasta 2000 px de lado mayor, sin ampliar la fuente ni copiar los metadatos del archivo. Esta versión se guarda en `data/vistas/`. La rueda, el doble clic, los botones y el gesto de pinza controlan el zoom. La foto entera solo se guarda en el servidor y se descarga desde el panel. El recorte de cada foto queda en `data/recortes.json`. En las fotos anteriores, el panel lo deduce al abrirse.
 
-En el panel se puede descargar el original y volver a recortarlo. Retirar una publicación mantiene el archivo privado. Subir otra foto al mismo día sustituye el JPG de esa fecha. Las copias que incluyen `data/` guardan también los originales y las vistas.
+En el panel se puede descargar el original y volver a recortarlo. Subir otra foto al mismo día sustituye el JPG de esa fecha. Las copias que incluyen `data/` guardan también los originales y las vistas.
 
 Para desplegar, actualiza el servidor y el panel juntos y reinicia Node. Conserva los directorios `data/` e `images/` y permite a Node escribir en ambos. El proxy debe pasar las solicitudes a Node y mantener privado `data/`. Las fotos se envían en bloques de 896 KiB.
 
@@ -73,7 +73,7 @@ Para desplegar, actualiza el servidor y el panel juntos y reinicia Node. Conserv
 
 - Al guardar una foto, el panel genera también una miniatura (`thumbs/`, 200 × 286) para la vista cenital y el archivo, y una imagen para compartir (`og/`, 1200 × 630). Las fotos subidas antes se completan solas al abrir el panel.
 - Cada foto puede llevar un texto corto (hasta 280 caracteres) que se ve en la vista de detalle.
-- El botón «Eliminar foto» del estudio pide una segunda pulsación para confirmar.
+- El botón «Eliminar foto» del estudio pide una segunda pulsación para confirmar. Borra para siempre el original, todas sus versiones, el texto, la programación, las visitas y las copias automáticas de ese día. No borra las copias ya descargadas a un ordenador.
 
 ## Visitas
 
@@ -82,9 +82,12 @@ El servidor cuenta las visitas de la galería y las fotos más vistas en `data/s
 ## Copias de seguridad
 
 - En `/admin`, «Descargar copia» baja un `.tar.gz` con `images/` y `data/`. Ninguna copia incluye las versiones de venta: pesan mucho y el panel las rehace a partir del original.
-- En el VPS, `scripts/backup-fotos.sh` hace una copia diaria con fecha y guarda 14 días. Para programarla: `crontab -e` y añadir
-  `0 4 * * * /var/www/365fotos.es/scripts/backup-fotos.sh >> /var/log/365fotos-backup.log 2>&1`.
-  Con `BACKUP_REMOTE=usuario@servidor:/ruta` además la copia sale del VPS.
+- Copia automática: al subir o cambiar una foto, el servidor copia a los pocos segundos lo nuevo o cambiado en `/var/backups/365fotos` (otra ruta con `BACKUP_DIR`). También al arrancar. No hace falta cron. En local, sin `ADMIN_PASSWORD`, solo funciona si se define `BACKUP_DIR`.
+  - `actual/`: réplica de `images/` y `data/`, sin las versiones de venta.
+  - `anteriores/FECHA_HORA/`: originales y fotos de la galería sustituidos por otros. No se borran solos, salvo al eliminar la foto de ese día en el panel.
+  - Si falla, la foto queda guardada igualmente y `/admin` muestra el error. Se detiene antes de dejar el disco con menos de 1 GB libre.
+  - Para recuperar un archivo, cópialo a la misma ruta dentro de la web, por ejemplo `cp -p /var/backups/365fotos/actual/data/fotos/2027/01-enero/03-01-2027-original.jpg data/fotos/2027/01-enero/`.
+  - Está en el mismo servidor: descarga de vez en cuando una copia desde `/admin`.
 
 ## Publicación programada
 

@@ -883,6 +883,10 @@ select {
   color: var(--text-dim);
 }
 
+.insights-note.is-error {
+  color: var(--danger);
+}
+
 .insights-note[hidden] {
   display: none;
 }

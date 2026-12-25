@@ -67,7 +67,7 @@
   <link rel="apple-touch-startup-image" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2048x1536.png" />
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/icons/splash/splash-1488x2266.png" />
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2266x1488.png" />
-  <link rel="stylesheet" href="/css/admin.css?v=8" />
+  <link rel="stylesheet" href="/css/admin.css?v=9" />
   <link rel="stylesheet" href="/css/visits.css?v=52" />
   <script src="/js/sw-register.js?v=1" defer></script>
 </head>
@@ -344,6 +344,7 @@
       </div>
       <div class="insights-block">
         <h2 class="insights-title">Copia de seguridad</h2>
+        <p id="backup-status" class="insights-note" role="status">Copia automática al subir cada foto.</p>
         <p class="insights-note">Descarga los originales, las copias de la galería, los textos y las visitas. Las suscripciones de avisos se guardan aparte.</p>
         <a class="btn btn-secondary" href="/api/admin/backup" download>Descargar copia</a>
         <p id="variants-status" class="insights-note" hidden></p>
@@ -353,6 +354,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/js/admin.js?v=27"></script>
+  <script type="module" src="/js/admin.js?v=28"></script>
 </body>
 </html>
