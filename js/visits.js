@@ -1,6 +1,6 @@
 import { formatDayInfo } from './config.js?v=42';
-import { openCards } from './cards.js?v=53';
-import { loadSale, openSale } from './sale.js?v=3';
+import { openCards } from './cards.js?v=54';
+import { loadSale, openSale } from './sale.js?v=4';
 
 export function birthday(year, month, day) {
   const date = new Date(Date.UTC(year, month - 1, day));
@@ -84,7 +84,7 @@ async function changeAlerts(button, notice) {
   } finally { button.disabled = false; }
 }
 
-export function initVisits({ year, catalog, current, openDay, linkShare, refresh, finale }) {
+export function initVisits({ wall, year, catalog, current, openDay, linkShare, refresh, finale }) {
   const el = key => document.getElementById('visit-' + key);
   const dialog = el('dialog');
   const history = visitHistory(year, catalog);
@@ -118,7 +118,12 @@ export function initVisits({ year, catalog, current, openDay, linkShare, refresh
   let forSale = new Set();
   const buyState = day => { buy.hidden = !forSale.has(day) || !catalog.hasPhoto(day); };
   const updateSale = () => loadSale(year).then(days => { forSale = days; buyState(current()); });
-  buy.onclick = () => openSale({ year, day: current(), crop: catalog.getImageUrlForDay(current()) });
+  buy.onclick = () => {
+    const day = current();
+    openSale({ year, day, crop: catalog.getImageUrlForDay(day), ...fromWall(day) });
+  };
+  // Compartir y Comprar sacan la foto de su cuadro en la sala
+  const fromWall = day => ({ wallRect: () => wall?.rect(day), cover: covered => wall?.cover(covered) });
   function heartState(day) {
     const active = history.favorites.has(day);
     heart.hidden = !catalog.hasPhoto(day);
@@ -223,7 +228,7 @@ export function initVisits({ year, catalog, current, openDay, linkShare, refresh
     update,
     detail(day) { history.mark(day); heartState(day); buyState(day); },
     share(day) {
-      openCards({ year, day, src: catalog.getImageUrlForDay(day), link: location.origin + '/' + year + '/' + day, onLink: () => linkShare(day) });
+      openCards({ year, day, src: catalog.getImageUrlForDay(day), link: location.origin + '/' + year + '/' + day, onLink: () => linkShare(day), ...fromWall(day) });
     }
   };
 }

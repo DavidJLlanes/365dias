@@ -1,7 +1,4 @@
-import { cardCaption, fullFrameSize, paintFrame, frameLayout, picture, freeDownload, saveFile } from './cards.js?v=53';
-import { formatDayInfo } from './config.js?v=42';
-
-const PREVIEW = 0.5; // la muestra no necesita más: el archivo completo solo sale del panel
+import { fullFrameSize, freeDownload, saveFile, openStage } from './cards.js?v=54';
 
 /** Días a la venta. Sin número de WhatsApp en el panel, la lista llega vacía y no se enseña nada. */
 export async function loadSale(year) {
@@ -12,52 +9,24 @@ export async function loadSale(year) {
   return new Set();
 }
 
-export function openSale({ year, day, crop }) {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'pj sale';
-  dialog.setAttribute('aria-labelledby', 'sale-title');
-  dialog.innerHTML = `
-    <div class="pj-scroll"><div class="sale-body">
-      <div class="sale-photo pj-reveal"><canvas></canvas></div>
-      <div class="sale-text pj-reveal">
-        <p class="pj-eyebrow"></p>
-        <h2 id="sale-title">Llévatela a casa</h2>
+export async function openSale({ year, day, crop, wallRect, cover }) {
+  const stage = await openStage({ year, day, src: crop, wallRect, cover, className: 'sale', title: 'Llévatela a casa', content: `
         <section>
           <div class="sale-row"><h3>Resolución original</h3><b data-price></b></div>
           <p>El encuadre de la galería, con marco y firma.<span data-size></span></p>
-          <a class="sale-btn is-main" target="_blank" rel="noopener">Pedir por WhatsApp</a>
+          <a class="share-btn is-main" target="_blank" rel="noopener">Pedir por WhatsApp</a>
           <p class="sale-note">Pago por Bizum. Recibes el archivo por WhatsApp.</p>
         </section>
         <section>
           <div class="sale-row"><h3>Para pantalla</h3><b>Gratis</b></div>
           <p>La misma imagen, en tamaño pequeño.<span>864 × 1230 px</span></p>
-          <button class="sale-btn" type="button">Descargar</button>
+          <button data-free class="share-btn" type="button">Descargar</button>
           <p class="sale-note" role="status"></p>
-        </section>
-      </div>
-    </div></div>
-    <button class="pj-close" type="button" aria-label="Cerrar" autofocus>
-      <span class="pj-close-line"></span><span class="pj-close-line"></span>
-    </button>`;
-  document.body.appendChild(dialog);
-  const find = selector => dialog.querySelector(selector);
-  const canvas = find('canvas'), status = find('[role=status]'), free = find('button.sale-btn');
-  const { dayLabel } = formatDayInfo(day);
-  find('.pj-eyebrow').textContent = dayLabel + ' · ' + cardCaption(year, day).split('   ')[0].toLowerCase();
-  const order = find('a.sale-btn');
+        </section>` });
+  if (!stage) return;
+  const find = selector => stage.dialog.querySelector(selector);
+  const status = find('[role=status]'), free = find('[data-free]'), order = find('a.share-btn');
   order.href = '/api/venta/' + year + '/' + day + '/whatsapp';
-
-  let closing = false;
-  const close = () => {
-    if (closing) return;
-    closing = true;
-    dialog.classList.remove('is-open');
-    setTimeout(() => dialog.close(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700);
-  };
-  find('.pj-close').onclick = close;
-  dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
-  dialog.addEventListener('close', () => { canvas.width = 1; dialog.remove(); });
-  dialog.addEventListener('keydown', e => e.stopPropagation());
 
   let busy = false; // sin «disabled»: el foco debe seguir en el diálogo para que Escape no llegue a la sala
   free.onclick = async () => {
@@ -71,9 +40,6 @@ export function openSale({ year, day, crop }) {
     busy = false;
   };
 
-  dialog.showModal();
-  requestAnimationFrame(() => requestAnimationFrame(() => dialog.classList.add('is-open')));
-
   (async () => {
     const res = await fetch('/api/venta/' + year + '/' + day, { cache: 'no-store' });
     if (!res.ok) throw new Error();
@@ -86,21 +52,4 @@ export function openSale({ year, day, crop }) {
     order.hidden = true;
     find('.sale-note').textContent = 'Esta foto no está a la venta ahora mismo.';
   });
-
-  (async () => {
-    const [image, signature] = await Promise.all([
-      picture(crop),
-      picture('/icons/firma-david.webp?v=1'),
-      document.fonts?.load('400 36px Inter').catch(() => {})
-    ]);
-    if (!dialog.open) return;
-    const { width, height } = frameLayout(image);
-    canvas.width = Math.round(width * PREVIEW);
-    canvas.height = Math.round(height * PREVIEW);
-    const ctx = canvas.getContext('2d');
-    ctx.scale(PREVIEW, PREVIEW);
-    paintFrame(ctx, image, signature, year, day, PREVIEW);
-    canvas.classList.toggle('is-wide', width > height);
-    canvas.classList.add('is-ready');
-  })().catch(() => {});
 }

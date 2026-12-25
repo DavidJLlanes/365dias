@@ -1,8 +1,8 @@
 const formats = [
   [null, 'Cuadro', 'cuadro'],
-  [1920, 'Historia · 9:16', '9x16'],
-  [1350, 'Publicación · 4:5', '4x5'],
-  [1080, 'Cuadrada · 1:1', '1x1']
+  [1920, 'Historia', '9x16'],
+  [1350, '4:5', '4x5'],
+  [1080, '1:1', '1x1']
 ];
 
 // Zona con trazo de la firma: el archivo lleva mucho margen transparente alrededor.
@@ -255,92 +255,219 @@ export async function framedDownload({ src, year, day }) {
   } finally { frame.width = frame.height = canvas.width = canvas.height = 1; }
 }
 
-export function openCards({ year, day, src, link, onLink }) {
+const PREVIEW = PHOTO_WIDTH / FRAME_SCALE_WIDTH; // la muestra, al tamaño de la descarga y no más
+const EASE_MOVE = 'cubic-bezier(0.65, 0, 0.2, 1)'; // el mismo vuelo que la foto a pantalla completa
+const FLIGHT_MS = 1100;
+const RETURN_MS = 860;
+
+/** Lleva el cuadro de muestra al sitio de la foto en la sala: sin marco y con su mismo tamaño. */
+function onTheWall(print, photo, frame, rect) {
+  const at = print.getBoundingClientRect();
+  const k = at.width / frame.width;
+  const scale = rect.width / (photo.w * k);
+  const x = rect.left - at.left - photo.x * k * scale;
+  const y = rect.top - at.top - photo.y * k * scale;
+  const edge = (value, total) => ((value + 3) / total * 100).toFixed(3) + '%'; // un pelo hacia dentro: sin filo oscuro
+  return {
+    transform: `translate(${x}px, ${y}px) scale(${scale})`,
+    clipPath: `inset(${edge(photo.y, frame.height)} ${edge(frame.width - photo.x - photo.w, frame.width)} `
+      + `${edge(frame.height - photo.y - photo.h, frame.height)} ${edge(photo.x, frame.width)})`
+  };
+}
+
+let opening = false;
+
+/** Pantalla negra con el cuadro a un lado y `content` al otro. La foto sale de su cuadro en la sala,
+    se enmarca por el camino y vuelve a él al cerrar. La usan Compartir y Comprar.
+    `wallRect` da el sitio de la foto en pantalla y `cover` avisa de cuándo la sala queda tapada. */
+export async function openStage({ year, day, src, title, content, className = '', wallRect, cover }) {
+  if (opening) return null;
+  opening = true;
+  const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dialog = document.createElement('dialog');
-  dialog.className = 'fotos-dialog cards-dialog';
-  dialog.setAttribute('aria-label', 'Compartir fotografía');
+  dialog.className = 'share ' + className;
+  dialog.setAttribute('aria-labelledby', 'share-title');
   dialog.innerHTML = `
-    <button class="fd-close" aria-label="Cerrar">×</button>
-    <small>365Fotos.es · Día ${day}</small>
-    <h2>Compartir fotografía</h2>
-    <div class="card-layout">
-      <div class="card-proof"><canvas width="864" height="1230"></canvas></div>
-      <div class="card-options">
-        <label>Formato<select aria-label="Formato de la imagen"></select></label>
-        <p role="status"></p>
-        <button data-download class="fd-primary" disabled>Descargar</button>
-        <button data-share hidden>Compartir imagen</button>
-        <button data-link>Compartir enlace</button>
-        <button data-copy>Copiar enlace</button>
-      </div>
-    </div>`;
+    <div class="share-bg"></div>
+    <div class="share-scroll"><div class="share-body">
+      <div class="share-stage"><canvas data-print></canvas></div>
+      <div class="share-text"><p class="share-eyebrow"></p><h2 id="share-title"></h2>${content}</div>
+    </div></div>
+    <button class="share-close" type="button" aria-label="Cerrar" autofocus><span></span><span></span></button>`;
+  const print = dialog.querySelector('[data-print]');
+  dialog.querySelector('h2').textContent = title;
+  dialog.querySelector('.share-eyebrow').textContent = 'Día ' + day + ' · ' + cardCaption(year, day).split('   ')[0].toLowerCase();
+  dialog.querySelector('.share-stage').hidden = !src;
+  dialog.classList.toggle('is-link', !src);
+
+  // El cuadro se prepara antes de abrir (con un tope) para que salga ya entero de la pared
+  let layout = null;
+  const sources = src ? cardSources(src) : null;
+  const prepared = sources?.then(([image, signature]) => {
+    const size = frameLayout(image);
+    print.width = Math.round(size.width * PREVIEW);
+    print.height = Math.round(size.height * PREVIEW);
+    const ctx = print.getContext('2d');
+    ctx.scale(PREVIEW, PREVIEW);
+    paintFrame(ctx, image, signature, year, day, PREVIEW);
+    layout = size;
+  }).catch(() => {});
+  await Promise.race([prepared, new Promise(resolve => setTimeout(resolve, 450))]);
+
   document.body.appendChild(dialog);
-  const find = selector => dialog.querySelector(selector);
-  const canvas = find('canvas'), select = find('select'), status = find('[role=status]');
-  const download = find('[data-download]'), share = find('[data-share]');
-  formats.forEach(([, label], i) => select.add(new Option(label, i)));
-  select.value = '0';
-  find('.fd-close').onclick = () => dialog.close();
-  dialog.addEventListener('close', () => { canvas.width = 1; dialog.remove(); });
+  dialog.showModal();
+  opening = false;
+
+  const run = (el, frames, duration, easing = EASE_MOVE) =>
+    el.animate(frames, { duration: quiet ? 1 : duration, easing, fill: 'both' });
+  const spot = () => {
+    const rect = layout && wallRect?.();
+    return rect?.width > 0 ? onTheWall(print, layout.photo, layout, rect) : null;
+  };
+
+  let flight, closing = false;
+  const from = spot();
+  if (from) flight = run(print, [{ ...from, opacity: 1 }, { transform: 'none', clipPath: 'inset(0%)', opacity: 1 }], FLIGHT_MS);
+  else prepared?.then(() => {
+    if (!closing) flight = run(print, [{ transform: 'scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], 900, 'cubic-bezier(0.22, 1, 0.36, 1)');
+  });
+  void dialog.offsetWidth; // fija el estado inicial para que el fundido arranque con el vuelo
+  dialog.classList.add('is-open');
+  const settled = new Promise(resolve => setTimeout(resolve, quiet ? 0 : FLIGHT_MS));
+  settled.then(() => { if (!closing) cover?.(true); });
+
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    cover?.(false); // la sala vuelve a dibujarse antes de que empiece a verse
+    dialog.classList.remove('is-open');
+    let back = null;
+    if (flight) {
+      const now = getComputedStyle(print);
+      const start = { transform: now.transform, clipPath: now.clipPath, opacity: 1 };
+      flight.cancel();
+      back = spot();
+      run(print, [start, back ? { ...back, opacity: 1 } : { transform: 'scale(.97)', opacity: 0 }], RETURN_MS);
+    }
+    setTimeout(() => {
+      // La muestra se deshace sobre el cuadro, que ya está debajo en el mismo sitio
+      if (back) print.animate([{ opacity: 1 }, { opacity: 0 }], { duration: quiet ? 1 : 160, fill: 'forwards' });
+      setTimeout(() => dialog.close(), quiet ? 0 : 160);
+    }, quiet ? 0 : RETURN_MS);
+  };
+  dialog.querySelector('.share-close').onclick = close;
+  dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dialog.addEventListener('close', () => {
+    if (!closing) cover?.(false);
+    closing = true;
+    for (const canvas of dialog.querySelectorAll('canvas')) canvas.width = 1;
+    dialog.remove();
+  });
   dialog.addEventListener('keydown', e => e.stopPropagation());
+  return { dialog, print, sources, settled, quiet, isClosing: () => closing };
+}
+
+export async function openCards({ year, day, src, link, onLink, wallRect, cover }) {
+  const stage = await openStage({ year, day, src, wallRect, cover, title: 'Compártela', content: `
+        <div class="share-formats" role="group" aria-label="Formato de la imagen"></div>
+        <button data-download class="share-btn is-main" type="button">Descargar</button>
+        <button data-share class="share-btn" type="button" hidden>Compartir imagen</button>
+        <div class="share-links">
+          <button data-link type="button">Compartir enlace</button>
+          <button data-copy type="button">Copiar enlace</button>
+        </div>
+        <p class="share-note" role="status"></p>` });
+  if (!stage) return;
+  const { dialog, print, sources, settled, quiet, isClosing } = stage;
+  const find = selector => dialog.querySelector(selector);
+  const status = find('[role=status]'), tabs = find('.share-formats');
+  const download = find('[data-download]'), share = find('[data-share]');
+
   find('[data-link]').hidden = !link || !onLink || !navigator.share;
   find('[data-link]').onclick = () => onLink?.();
   find('[data-copy]').hidden = !link;
   find('[data-copy]').onclick = async () => {
     try { await navigator.clipboard.writeText(link); status.textContent = 'Enlace copiado'; }
-    catch { window.prompt('Copia este enlace', link); }
+    catch { status.textContent = link; }
   };
-  dialog.showModal();
   if (!src) {
-    find('.card-proof').hidden = select.parentElement.hidden = download.hidden = true;
+    tabs.hidden = download.hidden = true;
     return;
   }
-  const sources = cardSources(src);
+  // El cuadro ya enmarcado sí se puede guardar desde su menú; los demás formatos se pintan encima
+  find('.share-stage').classList.add('card-proof');
+  const wall = document.createElement('canvas');
+  wall.dataset.wall = '';
+  print.after(wall);
+
+  // El botón está desde el principio para que nada se mueva cuando la imagen termina de prepararse
+  share.hidden = !navigator.canShare?.({ files: [new File([''], 'foto.jpg', { type: 'image/jpeg' })] });
   const stored = storedDownload(year, day);
-  let file, generation = 0;
-  const offer = made => {
-    file = made;
-    status.textContent = canvas.width + ' × ' + canvas.height + ' px';
-    download.disabled = false;
-    share.hidden = !navigator.canShare?.({ files: [file] });
-  };
-  async function render() {
-    const id = ++generation;
-    const [height, , suffix] = formats[Number(select.value)];
-    status.textContent = 'Enmarcando…';
-    download.disabled = true;
-    share.hidden = true;
+  let file = null, making = null, generation = 0;
+
+  async function make(id, [height, , suffix]) {
     try {
       const ready = height ? null : await stored;
       const [image, signature] = await sources;
-      if (!dialog.open || id !== generation) return;
+      await settled; // enmarcar a tamaño completo ocupa el procesador: nunca durante el vuelo
+      if (isClosing() || id !== generation) return;
+      let size;
       if (ready) {
         const url = URL.createObjectURL(ready);
         const shown = await picture(url).finally(() => URL.revokeObjectURL(url));
-        if (!dialog.open || id !== generation) return;
-        canvas.width = shown.width;
-        canvas.height = shown.height;
-        canvas.getContext('2d').drawImage(shown, 0, 0);
-        offer(ready);
-        return;
+        size = shown;
+        if (id === generation) file = ready;
+      } else {
+        const canvas = height ? wall : document.createElement('canvas');
+        const frame = fullFrame(image, signature, year, day);
+        if (height) {
+          canvas.width = WALL_WIDTH;
+          canvas.height = height;
+          paintWall(canvas.getContext('2d'), frame, height);
+          wall.classList.add('is-shown');
+        } else paintDownload(canvas, frame, image);
+        frame.width = frame.height = 1; // Safari tarda en soltar la memoria del lienzo
+        size = { width: canvas.width, height: canvas.height };
+        const made = await cardFile(canvas, year, day, suffix);
+        if (id === generation) file = made;
       }
-      const frame = fullFrame(image, signature, year, day);
-      if (height) {
-        canvas.width = WALL_WIDTH;
-        canvas.height = height;
-        paintWall(canvas.getContext('2d'), frame, height);
-      } else paintDownload(canvas, frame, image);
-      frame.width = frame.height = 1; // Safari tarda en soltar la memoria del lienzo
-      const made = await cardFile(canvas, year, day, suffix);
-      if (!dialog.open || id !== generation) return;
-      offer(made);
-    } catch { status.textContent = 'No se pudo preparar la imagen. Prueba de nuevo.'; }
+      if (!isClosing() && id === generation) status.textContent = size.width + ' × ' + size.height + ' px';
+    } catch {
+      if (id === generation) status.textContent = 'No se pudo preparar la imagen. Prueba de nuevo.';
+    }
   }
-  download.onclick = () => saveFile(file);
+
+  async function choose(index) {
+    const id = ++generation;
+    const format = formats[index];
+    file = null;
+    [...tabs.children].forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === index)));
+    status.textContent = 'Enmarcando…';
+    wall.classList.remove('is-shown');
+    print.classList.toggle('is-hidden', Boolean(format[0]));
+    // Deja terminar el fundido de salida antes de cambiar la imagen
+    making = new Promise(resolve => setTimeout(resolve, id === 1 || quiet ? 0 : 320)).then(() => {
+      if (!isClosing() && id === generation) return make(id, format);
+    });
+  }
+
+  formats.forEach(([, label], i) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.innerHTML = '<span></span>';
+    tab.firstChild.textContent = label;
+    tab.onclick = () => { if (tab.getAttribute('aria-pressed') !== 'true' || !file) choose(i); };
+    tabs.appendChild(tab);
+  });
+  download.onclick = async () => {
+    const id = generation;
+    await making;
+    if (file && id === generation && !isClosing()) saveFile(file);
+  };
   share.onclick = async () => {
+    if (!file) return; // sigue enmarcando: el aviso ya está en pantalla
     try { await navigator.share({ files: [file] }); }
     catch (err) { if (err.name !== 'AbortError') status.textContent = 'Descarga la imagen para compartirla.'; }
   };
-  select.onchange = render;
-  render();
+  choose(0);
 }
