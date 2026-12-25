@@ -1,4 +1,5 @@
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -496,7 +497,26 @@ const authFails = new Map();
 const TRUSTED_IP_MS = 30 * 24 * 60 * 60 * 1000;
 const trustedIps = new Map();
 
+/** Una conexión IPv6 dispone de millones de direcciones: se cuenta su red (/64), no cada una. */
+function ipKey(ip) {
+  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return mapped[1];
+  if (!net.isIPv6(ip)) return ip;
+  const [head, tail] = ip.split('%')[0].split('::');
+  const groups = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const end = tail ? tail.split(':') : [];
+    while (groups.length + end.length < 8) groups.push('0');
+    groups.push(...end);
+  }
+  return groups.slice(0, 4).map((g) => Number.parseInt(g, 16).toString(16)).join(':') + '::/64';
+}
+
 function clientIp(req) {
+  return ipKey(realIp(req));
+}
+
+function realIp(req) {
   const remote = req.socket.remoteAddress || '';
   // Detrás de nginx (conexión local) la IP real llega en X-Real-IP o al final de X-Forwarded-For
   if (/^(?:127\.|::1$|::ffff:127\.)/.test(remote)) {
@@ -698,6 +718,11 @@ async function serveLoginPage(req, res, { status = 200, error = false } = {}) {
   sendText(res, status, req.method === 'HEAD' ? '' : html, 'text/html; charset=utf-8');
 }
 
+function sendTooManyAttempts(res) {
+  res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': String(AUTH_WINDOW_MS / 1000) });
+  res.end('Demasiados intentos. Prueba de nuevo en unos minutos.');
+}
+
 /** POST /admin/login: comprueba la contraseña del formulario y deja la cookie de sesión. */
 async function handleAdminLogin(req, res) {
   if (ADMIN_LOCKED || !ADMIN_PASSWORD) {
@@ -711,11 +736,15 @@ async function handleAdminLogin(req, res) {
   }
   const ip = clientIp(req);
   if (authBlocked(ip)) {
-    res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': String(AUTH_WINDOW_MS / 1000) });
-    res.end('Demasiados intentos. Prueba de nuevo en unos minutos.');
+    sendTooManyAttempts(res);
     return;
   }
   const body = await readRequestBody(req, 8 * 1024);
+  // Otra vez tras recibir el cuerpo: muchas peticiones a la vez pasaban todas la primera comprobación
+  if (authBlocked(ip)) {
+    sendTooManyAttempts(res);
+    return;
+  }
   const pass = new URLSearchParams(body.toString('utf8')).get('password') || '';
   if (!safeEqual(pass, ADMIN_PASSWORD)) {
     noteAuthFail(ip);
@@ -755,8 +784,7 @@ async function checkAdminAuth(req, res, isPage = false) {
   if (hasValidSession(req)) return true;
   const ip = clientIp(req);
   if (authBlocked(ip)) {
-    res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': String(AUTH_WINDOW_MS / 1000) });
-    res.end('Demasiados intentos. Prueba de nuevo en unos minutos.');
+    sendTooManyAttempts(res);
     return false;
   }
   // HTTP Basic se sigue aceptando (curl, scripts), pero ya no se pide: el navegador ve el formulario
@@ -1560,9 +1588,17 @@ setInterval(() => {
   flushStats().catch(() => {});
 }, 15000).unref();
 
+// Tope por conexión: nadie puede inflar las visitas en bucle
+const MAX_HITS_PER_MINUTE = 120;
+const hitLimits = new Map();
+setInterval(() => hitLimits.clear(), 60000).unref();
+
 async function handleApiHit(req, res) {
+  const ip = clientIp(req);
+  const hits = (hitLimits.get(ip) || 0) + 1;
+  hitLimits.set(ip, hits);
   // Otras webs no pueden inflar las visitas
-  if (isCrossSiteWrite(req)) {
+  if (hits > MAX_HITS_PER_MINUTE || isCrossSiteWrite(req)) {
     res.writeHead(204);
     res.end();
     return;
@@ -1570,7 +1606,7 @@ async function handleApiHit(req, res) {
   const body = await readRequestBody(req, 512);
   let payload = {};
   try {
-    payload = JSON.parse(body.toString('utf8') || '{}');
+    payload = JSON.parse(body.toString('utf8') || '{}') || {};
   } catch {
     // Ignora cuerpos no válidos
   }
@@ -2092,6 +2128,7 @@ async function pushConfig() {
 }
 
 function allowedPush(endpoint) {
+  if (endpoint.length > 1024) return false;
   try {
     const u = new URL(endpoint);
     if (u.protocol !== 'https:' || u.port || u.username || u.password || u.hash || u.pathname.length < 12) return false;
@@ -2120,7 +2157,7 @@ async function changePush(req, res, method) {
     sendJson(res, 200, { ok: true });
   });
 }
-setInterval(() => pushLimits.clear(), 60000).unref();
+setInterval(() => pushLimits.clear(), 60 * 60 * 1000).unref();
 
 function queuePush() {
   clearTimeout(pushTimer);
@@ -2166,10 +2203,12 @@ const server = http.createServer(async (req, res) => {
   }
   setSecurityHeaders(req, res);
   try {
-    const reqUrl = new URL(req.url || '/', 'http://localhost');
+    let reqUrl;
     let pathname;
     try {
+      reqUrl = new URL(req.url || '/', 'http://localhost');
       pathname = decodeURIComponent(reqUrl.pathname);
+      if (pathname.includes('\0')) throw new Error('Ruta no válida');
     } catch {
       sendText(res, 400, 'Ruta no válida');
       return;
@@ -2588,6 +2627,10 @@ async function organizePhotos() {
   if (jobs.length) console.log(`Fotos organizadas por año y mes en data/fotos/: ${moved} de ${jobs.length}.`);
   await fsp.rmdir(before).catch(() => {}); // solo se borra si ha quedado vacía
 }
+
+// Originales con GPS, teléfono y claves de avisos: solo para el usuario del servidor
+await fsp.mkdir(DATA_DIR, { recursive: true });
+await fsp.chmod(DATA_DIR, 0o700).catch((err) => console.warn(`No se pudieron cerrar los permisos de data/: ${err.message}`));
 
 await organizePhotos();
 

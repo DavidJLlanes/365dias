@@ -58,6 +58,7 @@ export async function syncBackup(root, backupDir, timeZone = 'Europe/Madrid', si
   // Lleva los originales con GPS: solo puede leerla el usuario del servidor
   await fsp.mkdir(backupDir, { recursive: true, mode: 0o700 });
   await fsp.mkdir(current, { recursive: true, mode: 0o700 });
+  await fsp.chmod(backupDir, 0o700); // mkdir no cambia los permisos de una carpeta que ya existía
 
   let history = null;
   const retire = async (rel) => {
