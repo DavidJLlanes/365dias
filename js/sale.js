@@ -24,13 +24,13 @@ export function openSale({ year, day, crop }) {
         <h2 id="sale-title">Llévatela a casa</h2>
         <section>
           <div class="sale-row"><h3>Resolución original</h3><b data-price></b></div>
-          <p>La foto entera, con marco y firma.<span data-size></span></p>
+          <p>El encuadre de la galería, con marco y firma.<span data-size></span></p>
           <a class="sale-btn is-main" target="_blank" rel="noopener">Pedir por WhatsApp</a>
           <p class="sale-note">Pago por Bizum. Recibes el archivo por WhatsApp.</p>
         </section>
         <section>
           <div class="sale-row"><h3>Para pantalla</h3><b>Gratis</b></div>
-          <p>El recorte de la exposición, con marco y firma.<span>864 × 1230 px</span></p>
+          <p>La misma imagen, en tamaño pequeño.<span>864 × 1230 px</span></p>
           <button class="sale-btn" type="button">Descargar</button>
           <p class="sale-note" role="status"></p>
         </section>
@@ -89,7 +89,7 @@ export function openSale({ year, day, crop }) {
 
   (async () => {
     const [image, signature] = await Promise.all([
-      picture('/api/vista/' + year + '/' + day + '.jpg').catch(() => picture(crop)),
+      picture(crop),
       picture('/icons/firma-david.webp?v=1'),
       document.fonts?.load('400 36px Inter').catch(() => {})
     ]);
