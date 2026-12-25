@@ -1,5 +1,5 @@
 const formats = [
-  [null, 'Cuadro · tamaño completo', 'cuadro'],
+  [null, 'Cuadro', 'cuadro'],
   [1920, 'Historia · 9:16', '9x16'],
   [1350, 'Publicación · 4:5', '4x5'],
   [1080, 'Cuadrada · 1:1', '1x1']
@@ -13,6 +13,7 @@ const EDGE = 26;      // canto marfil
 const MARGIN = 330;   // aire entre el canto y la foto
 const FOOT = 600;     // espacio para la firma y la fecha
 const WALL_WIDTH = 1080;
+const PHOTO_WIDTH = 600; // ancho de la foto en la descarga del cuadro
 
 function picture(url) {
   return new Promise((resolve, reject) => {
@@ -121,11 +122,19 @@ export function paintFrame(ctx, image, signature, year, day) {
   ctx.fillStyle = 'rgba(255,250,240,.35)';
   ctx.fillRect(x, y, w, 2);
 
-  const s = SIGNATURE, sw = 800, sh = sw * s.height / s.width;
-  ctx.drawImage(signature, s.x, s.y, s.width, s.height, (W - sw) / 2, y + h + 175, sw, sh);
-  ctx.font = '400 25px Inter, sans-serif';
-  ctx.fillStyle = '#a79f90';
-  spacedText(ctx, cardCaption(year, day), W / 2, y + h + 440, 9);
+  const s = SIGNATURE, sw = 920, sh = sw * s.height / s.width;
+  ctx.drawImage(signature, s.x, s.y, s.width, s.height, (W - sw) / 2, y + h + 155, sw, sh);
+  ctx.font = '400 36px Inter, sans-serif';
+  ctx.fillStyle = '#b8b0a1';
+  spacedText(ctx, cardCaption(year, day), W / 2, y + h + 455, 8);
+}
+
+/** Tamaño del cuadro que se descarga: la foto mide PHOTO_WIDTH de ancho. */
+export function downloadLayout(image) {
+  const { width, height, photo } = frameLayout(image);
+  const k = PHOTO_WIDTH / photo.w;
+  return { width: Math.round(width * k), height: Math.round(height * k),
+    photo: { x: photo.x * k, y: photo.y * k, w: PHOTO_WIDTH, h: Math.round(photo.h * k) } };
 }
 
 /** Sitio del cuadro colgado en la pared, para los formatos de redes. */
@@ -162,7 +171,7 @@ export function paintWall(ctx, frame, height) {
   ctx.drawImage(frame, x, y, w, h);
 }
 
-export function openCards({ year, day, src, fallback, link, onLink }) {
+export function openCards({ year, day, src, link, onLink }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'fotos-dialog cards-dialog';
   dialog.setAttribute('aria-label', 'Compartir fotografía');
@@ -171,7 +180,7 @@ export function openCards({ year, day, src, fallback, link, onLink }) {
     <small>365Fotos.es · Día ${day}</small>
     <h2>Compartir fotografía</h2>
     <div class="card-layout">
-      <div class="card-proof"><canvas width="2160" height="3079"></canvas></div>
+      <div class="card-proof"><canvas width="864" height="1230"></canvas></div>
       <div class="card-options">
         <label>Formato<select aria-label="Formato de la imagen"></select></label>
         <p role="status"></p>
@@ -203,9 +212,9 @@ export function openCards({ year, day, src, fallback, link, onLink }) {
     return;
   }
   const sources = Promise.all([
-    picture(src).catch(err => { if (fallback && fallback !== src) return picture(fallback); throw err; }),
+    picture(src),
     picture('/icons/firma-david.webp?v=1'),
-    document.fonts?.load('400 25px Inter').catch(() => {})
+    document.fonts?.load('400 36px Inter').catch(() => {})
   ]);
   let file, generation = 0;
   async function render() {
@@ -218,7 +227,7 @@ export function openCards({ year, day, src, fallback, link, onLink }) {
       const [image, signature] = await sources;
       if (!dialog.open || id !== generation) return;
       const size = frameLayout(image);
-      const frame = height ? document.createElement('canvas') : canvas;
+      const frame = document.createElement('canvas');
       frame.width = size.width;
       frame.height = size.height;
       paintFrame(frame.getContext('2d'), image, signature, year, day);
@@ -226,8 +235,16 @@ export function openCards({ year, day, src, fallback, link, onLink }) {
         canvas.width = WALL_WIDTH;
         canvas.height = height;
         paintWall(canvas.getContext('2d'), frame, height);
-        frame.width = frame.height = 1; // Safari tarda en soltar la memoria del lienzo
+      } else {
+        const out = downloadLayout(image), p = out.photo;
+        canvas.width = out.width;
+        canvas.height = out.height;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(frame, 0, 0, out.width, out.height);
+        ctx.drawImage(image, p.x, p.y, p.w, p.h); // directa del original: más nítida
       }
+      frame.width = frame.height = 1; // Safari tarda en soltar la memoria del lienzo
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.96));
       if (!dialog.open || id !== generation) return;
       if (!blob) throw new Error();
