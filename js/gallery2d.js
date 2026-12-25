@@ -133,7 +133,7 @@ export class Gallery2D {
   stepDetail(delta) { this.show(this.adjacent(delta), this.mode === 'detail', true); }
   stepByDays(delta) { this.show(stepDayByDays(this.activeDay, delta), this.mode === 'detail', true); }
   stepByMonths(delta) { this.show(stepDayByMonths(this.activeDay, delta), this.mode === 'detail', true); }
-  getPaintingScreenRect() { return this.frame.getBoundingClientRect(); }
+  getPaintingScreenRect() { return (this.frame.querySelector('img') || this.frame).getBoundingClientRect(); }
   setPaused(value) { this.paused = value; }
   reloadChangedDays(days) {
     if (this.mode !== 'intro' && days.includes(this.activeDay)) this.show(this.activeDay, this.mode === 'detail');

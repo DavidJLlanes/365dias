@@ -1,55 +1,102 @@
 @font-face { font-family: "Cormorant Garamond"; font-weight: 300; src: url("/fonts/cormorant-garamond-latin-300-normal.woff2") format("woff2"); }
 @font-face { font-family: "Cormorant Garamond"; font-weight: 500; src: url("/fonts/cormorant-garamond-latin-500-normal.woff2") format("woff2"); }
 
-.fotos-dialog {
-  box-sizing: border-box;
-  width: min(94vw, 520px);
-  max-width: none;
-  max-height: 92vh;
-  max-height: 92dvh;
-  margin: auto;
-  padding: clamp(22px, 4vw, 36px);
-  background: #10100f;
-  border: 1px solid #ffffff26;
-  color: #f4f0e8;
-  color-scheme: dark;
-  text-align: left;
-  font: 400 14px/1.45 Inter, sans-serif;
-  overscroll-behavior: contain;
+/* Compartir: la foto sale de su cuadro y el negro llega con ella. Misma composición que Comprar.
+   También se usa en /admin, así que no depende de las variables de la galería. */
+.share {
+  --share-ink: rgba(244, 240, 232, .94);
+  --share-soft: rgba(244, 240, 232, .72);
+  --share-dim: rgba(244, 240, 232, .5);
+  --share-hair: rgba(244, 240, 232, .14);
+  --share-serif: "Cormorant Garamond", Garamond, "Times New Roman", serif;
+  --share-ease: cubic-bezier(.22, 1, .36, 1);
+  --share-stage: min(76vh, 780px);
+  position: fixed; inset: 0;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; overflow: hidden;
+  background: transparent; color: var(--share-ink); color-scheme: dark;
+  font: 400 14px/1.5 Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
-.fotos-dialog::backdrop { background: #000c; }
-.fotos-dialog, .fotos-dialog * { cursor: auto !important; }
-.fotos-dialog :is(button,a,select) { cursor: pointer !important; }
-.fotos-dialog :is(button,select,a) {
-  color: inherit;
-  font: inherit;
-  padding: 11px 12px;
-  min-height: 44px;
-  text-decoration: none;
-  background: #1b1b19;
-  border: 1px solid #fff2;
-  border-radius: 3px;
-  text-align: center;
+.share::backdrop { background: transparent; }
+/* Una ventana modal tapa el cursor propio de la web: aquí manda el del sistema, y la clase
+   repetida gana a «html.has-cursor *», que lo oculta en el resto de la galería */
+.share.share, .share.share * { cursor: auto !important; }
+.share.share :is(button, a), .share.share button * { cursor: pointer !important; }
+.share [hidden], #download-original[hidden], #download-sale[hidden], #admin-cards[hidden] { display: none !important; }
+.share-bg { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .8s cubic-bezier(.45, 0, .55, 1); }
+.share.is-open .share-bg { opacity: 1; transition: opacity .9s var(--share-ease); }
+.share-scroll { position: absolute; inset: 0; display: flex; overflow: hidden auto; overscroll-behavior: contain; }
+.share-body {
+  box-sizing: border-box; width: min(1120px, 100%); margin: auto; padding: 72px 48px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  gap: clamp(40px, 8vw, 120px); align-items: center;
 }
-.fotos-dialog :is(button,a):hover { border-color: #dfc7a2; }
-.fotos-dialog :focus-visible { outline: 1px solid #dfc7a2; outline-offset: 3px; }
-.fotos-dialog button:disabled { opacity: .43; cursor: default !important; }
-.fotos-dialog .fd-primary { color: #151513; background: #f2ede4; }
-.fotos-dialog .fd-close { position: absolute; right: 10px; top: 8px; width: 44px; padding: 0; font-size: 24px; background: none; border: 0; }
-.fotos-dialog small { color: #d6bd99; font-size: 10px; letter-spacing: .24em; text-transform: uppercase; }
-.fotos-dialog h2 { font: 300 clamp(30px,5vw,41px)/1.07 "Cormorant Garamond", serif; margin: 10px 0 22px; }
-.fotos-dialog p { margin: 4px 0; font-size: 13px; color: #ccc7bd; }
-.fotos-dialog select { font-size: 16px; width: 100%; margin-top: 6px; text-align: left; }
-.cards-dialog { width: min(94vw, 700px); }
-.card-layout { display: flex; gap: 24px; align-items: center; }
-.card-options { display: grid; gap: 10px; flex: 1; min-width: 0; }
-.card-proof { width: 46%; }
-.card-proof canvas { width: 100%; max-height: 59vh; display: block; object-fit: contain; }
-.fotos-dialog [hidden], #download-original[hidden], #download-sale[hidden], #admin-cards[hidden] { display: none !important; }
-@media (max-width: 600px) {
-  .card-layout { display: block; }
-  .card-proof { width: 100%; margin-bottom: 16px; }
-  .card-proof canvas { max-height: 32vh; }
+.share-stage { position: relative; z-index: 1; display: grid; place-items: center end; height: var(--share-stage); }
+.share-stage canvas { grid-area: 1 / 1; display: block; min-width: 0; min-height: 0; max-width: 100%; max-height: var(--share-stage); }
+.share-stage [data-print] { transform-origin: 0 0; will-change: transform, clip-path; transition: visibility 0s; }
+.share-stage [data-print].is-hidden { visibility: hidden; transition: visibility 0s .3s; }
+.share-stage [data-wall] { opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+.share-stage [data-wall].is-shown { opacity: 1; pointer-events: auto; transition: opacity .7s var(--share-ease); }
+
+.share:not(.is-open) .share-text > * { opacity: 0; transform: translateY(14px); transition: opacity .35s ease, transform .35s ease; }
+.share.is-open .share-text > * { opacity: 1; transform: none; transition: opacity 1.2s var(--share-ease), transform 1.4s var(--share-ease); }
+.share.is-open .share-text > :nth-child(1) { transition-delay: .4s; }
+.share.is-open .share-text > :nth-child(2) { transition-delay: .48s; }
+.share.is-open .share-text > :nth-child(3) { transition-delay: .58s; }
+.share.is-open .share-text > :nth-child(n + 4) { transition-delay: .68s; }
+
+.share-eyebrow { margin: 0 0 18px; font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: var(--share-soft); }
+.share h2 { margin: 0 0 32px; font: 300 clamp(36px, 4.4vw, 54px)/1.05 var(--share-serif); color: var(--share-ink); }
+.share :is(button, a) { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; }
+.share-formats { display: flex; justify-content: space-between; margin-bottom: 26px; padding: 12px 0; border: solid var(--share-hair); border-width: 1px 0; }
+.share-formats button { min-height: 44px; padding: 0; font-size: 13px; color: var(--share-dim); transition: color .4s ease; }
+.share-formats span { position: relative; padding-bottom: 7px; }
+.share-formats span::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: currentColor; transform: scaleX(0); transition: transform .6s var(--share-ease);
+}
+.share-formats :is([aria-pressed=true], button:hover) { color: var(--share-ink); }
+.share-formats [aria-pressed=true] span::after { transform: none; }
+.share .share-btn {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 50px; margin-bottom: 12px; padding: 8px 16px; text-decoration: none;
+  transition: border-color .4s ease, background-color .4s ease;
+  border: 1px solid rgba(244, 240, 232, .3);
+}
+.share .share-btn:hover { border-color: var(--share-ink); }
+.share .share-btn.is-main { background: #f2ede4; border-color: #f2ede4; color: #141312; }
+.share .share-btn.is-main:hover { background: #fff; }
+.share-links { display: flex; justify-content: center; gap: 28px; }
+.share-links button { min-height: 44px; padding: 0; font-size: 13px; color: var(--share-soft); transition: color .4s ease; }
+.share-links button:hover { color: var(--share-ink); }
+.share-note { min-height: 1.5em; margin: 6px 0 0; font-size: 12px; text-align: center; color: var(--share-dim); overflow-wrap: anywhere; }
+.share :focus-visible { outline: 1px solid var(--share-soft); outline-offset: 3px; }
+
+.share .share-close {
+  position: absolute; top: max(18px, env(safe-area-inset-top)); right: 18px;
+  width: 56px; height: 56px; padding: 0; opacity: 0; transition: opacity .3s ease;
+}
+.share.is-open .share-close { opacity: 1; transition: opacity 1s var(--share-ease) .6s; }
+.share-close span {
+  position: absolute; top: 50%; left: 50%; width: 26px; height: 1px; margin-left: -13px;
+  background: var(--share-soft); transform: rotate(45deg); transition: background-color .4s ease;
+}
+.share-close span + span { transform: rotate(-45deg); }
+.share-close:hover span { background: var(--share-ink); }
+.share.is-link .share-body { grid-template-columns: minmax(0, 400px); justify-content: center; }
+
+@media (max-width: 760px) {
+  .share-body { display: block; padding: max(46px, calc(env(safe-area-inset-top) + 34px)) 26px max(16px, env(safe-area-inset-bottom)); }
+  .share { --share-stage: 44svh; }
+  .share-stage { place-items: center; margin-bottom: 24px; }
+  /* El texto queda bajo el vuelo de la foto: espera a que llegue */
+  .share.is-open .share-text > :nth-child(n) { transition-delay: .85s; }
+  .share-eyebrow { margin-bottom: 8px; text-align: center; }
+  .share h2 { margin-bottom: 16px; text-align: center; }
+  .share-formats { margin-bottom: 18px; padding: 4px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .share, .share * { transition-duration: .01s !important; transition-delay: 0s !important; }
 }
 
 #visit-end, #visit-heart {
@@ -67,7 +114,7 @@
 #visit-hud { position: fixed; z-index: 9003; left: 50%; transform: translateX(-50%); top: 16px; }
 body:not(.hud-visible) #visit-hud { display: none; }
 #visit-end { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 12px; color: #dcc097; }
-#visit-heart { position: fixed; top: 22px; left: calc(50% + 50px); font-size: 24px; width: 44px; pointer-events: auto; }
+#visit-heart { font-size: 24px; line-height: 1; letter-spacing: 0; width: 44px; padding: 0; pointer-events: auto; }
 #visit-heart[aria-pressed=true] { color: #f0c897; }
 #detail-ui:not(.is-active) #visit-heart,
 body:has(#detail-ui.is-active, #topdown-ui.is-active, #proyecto:not([hidden]), #photo-viewer:not([hidden])) #visit-hud,
@@ -122,8 +169,6 @@ body.tour-playing #visit-hud { display: none; }
 #visit-month { margin: 0; padding-inline: 5px; }
 #ending-text { margin: 16px 0; width: 100%; }
 @media (max-width: 640px) {
-  #visit-heart { top: 11px; left: calc(50% + 39px); }
-  #detail-ui .dp-share { transform: translateX(-64%); letter-spacing: .13em; }
   .hud-visible #visit-hud { top: 11px; left: 53%; font-size: 10px; letter-spacing: .08em; }
   #visit-end { letter-spacing: .08em; font-size: 10px; }
 }
