@@ -362,7 +362,7 @@ async function bootstrap() {
   document.getElementById('startup-archive')?.remove();
   sendHit({ y: year });
   // Las herramientas de visita no bloquean la entrada a la sala.
-  if (document.getElementById('visit-open')) import('./visits.js?v=52').then(({ initVisits }) => {
+  if (document.getElementById('visit-open')) import('./visits.js?v=53').then(({ initVisits }) => {
     visits = initVisits({
       year, catalog: textureManager, current: () => gallery.activeDay, linkShare: shareLink,
       refresh: refreshGalleryIfChanged,

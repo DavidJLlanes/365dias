@@ -1,5 +1,6 @@
 import { openCards, picture, saveFile } from './cards.js?v=52';
-import { framedOriginal } from './sale-photo.js?v=1';
+import { framedOriginal } from './sale-photo.js?v=2';
+import { matchCrop } from './crop-match.js?v=1';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
 import { copyExif } from '/js/exif-date.js?v=1';
@@ -32,25 +33,17 @@ async function readJson(res) {
   }
 }
 
-// El recorte solo afecta al marco. El archivo y el visor parten de la foto entera.
-async function fullJpeg(image, maxSide, quality, rotation = 0) {
-  const width = image.naturalWidth || image.width;
-  const height = image.naturalHeight || image.height;
-  const scale = Math.min(1, maxSide / Math.max(width, height));
-  const w = Math.max(1, Math.round(width * scale));
-  const h = Math.max(1, Math.round(height * scale));
+async function canvasJpeg(width, height, quality, draw) {
   const canvas = document.createElement('canvas');
-  canvas.width = rotation % 180 ? h : w;
-  canvas.height = rotation % 180 ? w : h;
+  canvas.width = width;
+  canvas.height = height;
   try {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('No hay memoria para preparar el JPG completo.');
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.rotate(rotation * Math.PI / 180);
+    ctx.fillRect(0, 0, width, height);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(image, -w / 2, -h / 2, w, h);
+    draw(ctx);
     const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
     if (jpeg?.type !== 'image/jpeg') throw new Error('No se pudo crear el JPG completo. Prueba con un JPEG original.');
     return jpeg;
@@ -59,19 +52,37 @@ async function fullJpeg(image, maxSide, quality, rotation = 0) {
   }
 }
 
-async function uploadBundle(url, source, image, rotation, crop, progress) {
+const sizeOf = image => ({ width: image.naturalWidth || image.width, height: image.naturalHeight || image.height });
+
+/** Copia para ampliar en la web: solo el recorte de la galería. La foto entera no sale del servidor. */
+function viewJpeg(image, area, quality) {
+  const { width, height } = sizeOf(image);
+  const turned = area.rotation % 180 !== 0;
+  const fullW = turned ? height : width, fullH = turned ? width : height;
+  const scale = Math.min(1, VIEW_SIDE / Math.max(area.w * fullW, area.h * fullH));
+  const w = Math.round(area.w * fullW * scale), h = Math.round(area.h * fullH * scale);
+  return canvasJpeg(w, h, quality, ctx => {
+    ctx.translate((0.5 - area.x) * fullW * scale, (0.5 - area.y) * fullH * scale);
+    ctx.rotate(area.rotation * Math.PI / 180);
+    ctx.drawImage(image, -width * scale / 2, -height * scale / 2, width * scale, height * scale);
+  });
+}
+
+async function uploadBundle(url, source, image, area, crop, progress) {
   const header = new Uint8Array(await source.slice(0, 3).arrayBuffer());
   const jpeg = header[0] === 255 && header[1] === 216 && header[2] === 255;
   let original = source;
   if (!jpeg) {
     // Convertir a JPG pierde los datos de la cámara: se copian de la foto de partida
-    const converted = await fullJpeg(image, Infinity, 1);
+    const { width, height } = sizeOf(image);
+    const converted = await canvasJpeg(width, height, 1, ctx => ctx.drawImage(image, 0, 0, width, height));
     const [from, to] = await Promise.all([source, converted].map(async b => new Uint8Array(await b.arrayBuffer())));
     original = new Blob([copyExif(from, to)], { type: 'image/jpeg' });
   }
-  const view = await fullJpeg(image, VIEW_SIDE, 0.94, rotation);
+  const view = await viewJpeg(image, area, 0.94);
   const bundle = new Blob([original, view, crop]);
-  const params = new URLSearchParams({ original: original.size, view: view.size, crop: crop.size });
+  const params = new URLSearchParams({ original: original.size, view: view.size, crop: crop.size,
+    recorte: JSON.stringify(area) });
   const chunk = 896 * 1024;
   for (let offset = 0; offset < bundle.size; offset += chunk) {
     params.set('offset', offset);
@@ -145,7 +156,7 @@ class AdminApp {
     };
     this.bindElements();
     this.bindEvents();
-    this.loadPhotos(true).then(() => this.backfillVariants()).then(() => this.shrinkViews());
+    this.loadPhotos(true).then(() => this.backfillVariants()).then(() => this.recoverCrops());
     this.loadStats();
     this.loadProyecto();
     this.initSaleSettings();
@@ -419,7 +430,7 @@ class AdminApp {
       url.searchParams.set('year', String(y));
       window.history.replaceState(null, '', url);
       this.clearCropper();
-      this.loadPhotos(true).then(() => this.backfillVariants()).then(() => this.shrinkViews());
+      this.loadPhotos(true).then(() => this.backfillVariants()).then(() => this.recoverCrops());
     });
 
     this.captionInputEl.addEventListener('input', () => {
@@ -673,34 +684,46 @@ class AdminApp {
   }
 
   /** Crea las miniaturas e imágenes para compartir que falten (fotos subidas antes). */
-  /** Las copias para pantalla de antes medían hasta 4096 px: se reducen una a una al abrir el panel. */
-  async shrinkViews() {
-    if (this.shrinking) return;
-    this.shrinking = true;
+  /** Fotos subidas antes de guardar el recorte: se deduce del original y se rehace la copia para pantalla. */
+  async recoverCrops() {
+    if (this.recovering) return;
+    this.recovering = true;
     const { year } = this;
+    const failed = [];
+    const status = this.variantsStatusEl;
     let done = 0;
     try {
-      for (const { day } of this.photos.filter(p => p.largeView)) {
+      const pending = this.photos.filter(p => p.hasPhoto && p.original && !p.crop);
+      for (const { day, url, updatedAt } of pending) {
         if (this.year !== year) break;
-        const url = `/api/admin/photos/${day}/vista?year=${year}`;
-        const image = await picture(url);
+        status.hidden = false;
+        status.textContent = `Recortando copias para pantalla… ${done} / ${pending.length}`;
+        done++;
+        await new Promise(resolve => setTimeout(resolve, 30)); // deja pintar el aviso
+        const [original, shown] = await Promise.all([picture(`/api/admin/photos/${day}/original?year=${year}`), picture(url)]);
+        const { error, ...crop } = matchCrop(original, shown);
+        if (error > 10) { failed.push(day); continue; }
         // Cabe en una sola petición aunque nginx limite el cuerpo a 1 MiB
         let view;
         for (const quality of [0.94, 0.9, 0.85, 0.8, 0.7, 0.6]) {
-          view = await fullJpeg(image, VIEW_SIDE, quality);
+          view = await viewJpeg(original, crop, quality);
           if (view.size < 960 * 1024) break;
         }
-        const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: view });
+        const params = new URLSearchParams({ year, v: updatedAt, recorte: JSON.stringify(crop) });
+        const res = await fetch(`/api/admin/photos/${day}/vista?${params}`, {
+          method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: view
+        });
         if (!res.ok) throw new Error((await readJson(res)).error);
         const photo = this.year === year && this.photos.find(p => p.day === day);
-        if (photo) photo.largeView = false;
-        done++;
+        if (photo) photo.crop = crop;
       }
-      if (done) this.showToast(`${done} ${done === 1 ? 'copia reducida' : 'copias reducidas'} a ${VIEW_SIDE} px`, 'ok');
+      if (done) this.updateSelectedDayUI();
+      if (failed.length) this.showToast(`Vuelve a recortar desde el original: día ${failed.join(', ')}.`, 'error');
     } catch (err) {
-      this.showToast(err.message || 'No se pudieron reducir las copias para pantalla.', 'error');
+      this.showToast(err.message || 'No se pudieron recortar las copias para pantalla.', 'error');
     } finally {
-      this.shrinking = false;
+      status.hidden = true;
+      this.recovering = false;
     }
   }
 
@@ -794,7 +817,7 @@ class AdminApp {
       link.download = info.original;
       link.textContent = 'Descargar ' + info.original;
     } else link.removeAttribute('href');
-    this.saleBtn.hidden = !info.original || !info.hasView;
+    this.saleBtn.hidden = !info.original || !info.crop;
     if (!this.saleBtn.disabled) this.saleBtn.textContent = SALE_LABEL;
     this.editExistingBtn.textContent = info.original ? 'Recortar desde el original' : 'Recortar foto actual';
     this.tourPick.checked = Boolean(info.tour);
@@ -832,7 +855,7 @@ class AdminApp {
   /** Archivo para el comprador: original a tamaño completo con marco y firma, sin EXIF. */
   async downloadSale() {
     const info = this.getSelectedPhotoInfo();
-    if (!info?.original || this.saleBtn.disabled) return;
+    if (!info?.original || !info.crop || this.saleBtn.disabled) return;
     const { year } = this, { day } = info;
     this.saleBtn.disabled = true;
     this.saleBtn.textContent = 'Enmarcando…';
@@ -841,7 +864,7 @@ class AdminApp {
       if (!res.ok) throw new Error();
       const { blob, width, height } = await framedOriginal({
         original: await res.blob(),
-        view: this.apiUrl(`/api/admin/photos/${day}/vista`),
+        crop: info.crop,
         year, day,
         progress: percent => { this.saleBtn.textContent = `Enmarcando · ${percent} %`; }
       });
@@ -978,6 +1001,19 @@ class AdminApp {
     if (!rw || !rh) return 1;
     const minScale = Math.max(OUT_W / rw, OUT_H / rh);
     return minScale * (this.zoomPercent / 100);
+  }
+
+  /** Recorte elegido, en fracciones de la foto ya girada: permite repetirlo sobre el original. */
+  getCropArea() {
+    const { rw, rh } = this.getRotatedDimensions();
+    const scale = this.getCurrentScale();
+    const w = Math.min(1, OUT_W / (rw * scale)), h = Math.min(1, OUT_H / (rh * scale));
+    const place = (size, pan, total) => 0.5 - (size / 2 + pan) / (total * scale);
+    return {
+      rotation: this.rotation, w, h,
+      x: Math.max(0, Math.min(1 - w, place(OUT_W, this.panX, rw))),
+      y: Math.max(0, Math.min(1 - h, place(OUT_H, this.panY, rh)))
+    };
   }
 
   clampPan() {
@@ -1135,7 +1171,7 @@ class AdminApp {
     this.yearSelectEl.disabled = true;
     const source = this.sourceFile;
     const image = this.sourceImage;
-    const rotation = this.rotation;
+    const area = this.getCropArea();
 
     const targetDay = this.selectedDay;
     const wasEmpty = !this.getSelectedPhotoInfo()?.hasPhoto;
@@ -1154,7 +1190,7 @@ class AdminApp {
       const uploadUrl = this.apiUrl(path) + (publishAt ? '&publishAt=' + publishAt : '');
       let result;
       if (source) {
-        result = await uploadBundle(uploadUrl, source, image, rotation, blob, percent => {
+        result = await uploadBundle(uploadUrl, source, image, area, blob, percent => {
           this.uploadBtn.textContent = 'Guardando original y copias · ' + percent + ' %';
         });
       } else {

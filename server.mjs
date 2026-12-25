@@ -18,7 +18,7 @@ const VIEWS = path.join(DATA_DIR, 'vistas');
 const STATS_PATH = path.join(DATA_DIR, 'stats.json');
 const SCHEDULE_PATH = path.join(DATA_DIR, 'schedule.json');
 const PROYECTO_PATH = path.join(DATA_DIR, 'proyecto.json');
-const VIEW_SIDE = 2000; // lado mayor de la copia para pantalla
+const RECORTES_PATH = path.join(DATA_DIR, 'recortes.json');
 const VENTA_PATH = path.join(DATA_DIR, 'venta.json');
 const PROYECTO_PHOTO = path.join(IMAGES_DIR, 'proyecto.webp');
 const PROYECTO_DEFAULT_PHOTO = path.join(IMAGES_DIR, 'proyecto-retrato.webp');
@@ -324,6 +324,7 @@ async function scanAndSyncManifestNow(year) {
   const ogs = await listDayFiles(path.join(dir, 'og'), ['.jpg']);
   const captions = await readJsonFile(path.join(dir, 'captions.json'), {});
   const views = new Set(await fsp.readdir(VIEWS).catch(() => []));
+  const crops = await readJsonFile(RECORTES_PATH, {});
   const picks = await readJsonFile(tourFile(year), {});
   const yearSchedule = (await loadSchedule())[String(year)] || {};
   const now = Date.now();
@@ -366,7 +367,8 @@ async function scanAndSyncManifestNow(year) {
     mode: availableDays.length > 0 ? 'custom' : 'placeholder',
     extension: 'webp',
     availableDays,
-    fullDays: availableDays.filter(d => views.has(viewName(year, d))),
+    // Sin recorte guardado, la copia es de antes y lleva la foto entera: no se publica
+    fullDays: availableDays.filter(d => crops[year + '-' + d] && views.has(viewName(year, d))),
     tourDays: availableDays.filter(d => picks[d] === true),
     filesByDay,
     timestampsByDay,
@@ -818,6 +820,7 @@ async function handleApiPhotosList(res, year) {
   const { full: manifest, sizesByDay, pending } = await scanAndSyncManifest(year);
   const total = manifest.totalDays;
   const originals = new Set(await fsp.readdir(ORIGINALS).catch(() => []));
+  const crops = await readJsonFile(RECORTES_PATH, {});
   const occupied = new Set(manifest.availableDays);
 
   let nextEmptyDay = null;
@@ -826,12 +829,6 @@ async function handleApiPhotosList(res, year) {
       nextEmptyDay = d;
       break;
     }
-  }
-
-  const largeViews = new Set();
-  for (const d of manifest.fullDays) {
-    const size = await jpegSize(path.join(VIEWS, viewName(year, d))).catch(() => null);
-    if (size && Math.max(size.width, size.height) > VIEW_SIDE) largeViews.add(d);
   }
 
   const photos = [];
@@ -846,8 +843,7 @@ async function handleApiPhotosList(res, year) {
       file,
       url: file ? adminImageUrl(`${file}?v=${updatedAt || 1}`, pending.has(d)) : null,
       thumbUrl: manifest.thumbsByDay[d] ? adminImageUrl(manifest.thumbsByDay[d], pending.has(d)) : null,
-      hasView: manifest.fullDays.includes(d),
-      largeView: largeViews.has(d),
+      crop: crops[year + '-' + d] || null,
       hasThumb: Boolean(manifest.thumbsByDay[d]),
       hasOg: Boolean(manifest.ogByDay[d]),
       original: originals.has(originalName(year, d)) ? originalName(year, d) : null,
@@ -998,7 +994,8 @@ async function receivePhotoChunk(body, res, year, day, params) {
     if (uploads.size >= 8) return sendJson(res, 429, { error: 'Hay demasiadas subidas en curso.' });
     id = crypto.randomBytes(16).toString('hex');
     session = { year, day, original, view, total: original + view + crop,
-      offset: 0, file: tempPathFor(path.join(DATA_DIR, 'upload')), publishAt: params.get('publishAt') };
+      offset: 0, file: tempPathFor(path.join(DATA_DIR, 'upload')), publishAt: params.get('publishAt'),
+      crop: readCrop(params.get('recorte')) };
     uploads.set(id, session);
   }
   if (!session || session.year !== year || session.day !== day || offset !== session.offset ||
@@ -1027,10 +1024,33 @@ async function receivePhotoChunk(body, res, year, day, params) {
         isValidJpegBuffer(b) && b.includes(Buffer.from([0xff, 0xda])) && b.includes(Buffer.from([0xff, 0xd9])))) {
       return sendJson(res, 400, { error: 'JPG incompleto o no válido.' });
     }
-    await handleApiPhotoUpload(bytes.subarray(split), res, year, day, session.publishAt, { original, view });
+    await handleApiPhotoUpload(bytes.subarray(split), res, year, day, session.publishAt, { original, view, crop: session.crop });
   } finally {
     if (!session.timer || session.offset >= session.total) await discard();
   }
+}
+
+/** Recorte de la galería en fracciones del original ya girado: con él se prepara el archivo que se vende. */
+function readCrop(value) {
+  let crop = value;
+  if (typeof value === 'string') { try { crop = JSON.parse(value); } catch { return null; } }
+  const { rotation, x, y, w, h } = crop || {};
+  if (![0, 90, 180, 270].includes(rotation) || ![x, y, w, h].every(Number.isFinite)) return null;
+  if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.0001 || y + h > 1.0001) return null;
+  return { rotation, x, y, w, h };
+}
+
+async function cropOf(year, day) {
+  return (await readJsonFile(RECORTES_PATH, {}))[year + '-' + day] || null;
+}
+
+async function writeCrop(year, day, crop) {
+  const crops = await readJsonFile(RECORTES_PATH, {});
+  const key = year + '-' + day;
+  if (!crop && !crops[key]) return;
+  if (crop) crops[key] = crop;
+  else delete crops[key];
+  await writeJsonAtomic(RECORTES_PATH, crops);
 }
 
 async function handleApiPhotoUpload(body, res, year, day, rawPublishAt, copies = null) {
@@ -1044,7 +1064,7 @@ async function handleApiPhotoUpload(body, res, year, day, rawPublishAt, copies =
   try {
     body = setPhotoDate(body, isoDate);
     if (copies) {
-      copies = { original: setPhotoDate(copies.original, isoDate), view: setPhotoDate(copies.view, isoDate) };
+      copies = { ...copies, original: setPhotoDate(copies.original, isoDate), view: setPhotoDate(copies.view, isoDate) };
     }
   } catch {
     return sendJson(res, 400, { error: 'La foto está dañada: no se pudo escribir la fecha. No se ha cambiado nada.' });
@@ -1107,6 +1127,8 @@ async function handleApiPhotoUpload(body, res, year, day, rawPublishAt, copies =
       if (entry.backup) await removeIfExists(entry.backup).catch(() => {});
     }
   }
+
+  await writeCrop(year, day, copies?.crop || null);
 
   // Solo con la nueva en su sitio se quitan otras extensiones y las variantes de la anterior
   for (const ext of SUPPORTED_EXTS) {
@@ -1200,6 +1222,7 @@ async function handleApiPhotoDelete(res, year, day) {
   await removeDayImageFiles(year, day);
   // Retirar una publicación no destruye el archivo privado del fotógrafo.
   await removeIfExists(path.join(VIEWS, viewName(year, day)));
+  await writeCrop(year, day, null);
   await writeCaption(year, day, '');
   await writeTourPick(year, day, false);
   await setPublishAt(year, day, null);
@@ -1259,28 +1282,23 @@ async function handleApiVenta(body, res) {
   sendJson(res, 200, await readVenta());
 }
 
-/** Sustituye una copia para pantalla demasiado grande por la misma foto reducida. */
-async function handleApiViewShrink(body, res, year, day) {
-  const file = path.join(VIEWS, viewName(year, day));
-  if (!fs.existsSync(file)) return sendJson(res, 404, { error: 'Este día no tiene copia para pantalla.' });
-  const current = await jpegSize(file);
-  if (Math.max(current.width, current.height) <= VIEW_SIDE) return sendJson(res, 200, { ok: true });
-  if (!isValidJpegBuffer(body)) return sendJson(res, 400, { error: 'JPG no válido.' });
-  const tmp = await writeTempFile(file, setPhotoDate(body, formatDayInfo(year, day).isoDate));
-  try {
-    const next = await jpegSize(tmp);
-    const ratio = Math.abs(next.width / next.height - current.width / current.height);
-    if (Math.max(next.width, next.height) !== VIEW_SIDE || ratio > 0.01 * current.width / current.height) {
-      return sendJson(res, 400, { error: 'La copia reducida no coincide con la foto.' });
-    }
-    await fsp.rename(tmp, file);
-  } finally {
-    await removeIfExists(tmp).catch(() => {});
+/** Copia para pantalla rehecha en el panel, ya con el recorte de la galería. */
+async function handleApiView(body, res, year, day, params) {
+  const { full } = await getManifest(year);
+  if (!full.filesByDay[day] || params.get('v') !== String(full.timestampsByDay[day])) {
+    return sendJson(res, 409, { error: 'La foto ha cambiado. Recarga el panel.' });
   }
+  if (await cropOf(year, day)) return sendJson(res, 200, { ok: true });
+  const crop = readCrop(params.get('recorte'));
+  if (!crop || !isValidJpegBuffer(body)) return sendJson(res, 400, { error: 'Copia para pantalla no válida.' });
+  await fsp.mkdir(VIEWS, { recursive: true });
+  await writeFileAtomic(path.join(VIEWS, viewName(year, day)), setPhotoDate(body, formatDayInfo(year, day).isoDate));
+  await writeCrop(year, day, crop);
+  await scanAndSyncManifest(year);
   sendJson(res, 200, { ok: true });
 }
 
-/** Días publicados que conservan el original. */
+/** Días publicados que conservan el original y el recorte de la galería. */
 async function ventaDays(year) {
   const { manifest } = await getManifest(year);
   const originals = new Set(await fsp.readdir(ORIGINALS).catch(() => []));
@@ -1324,11 +1342,11 @@ async function handleVentaPublic(res, year, day, order) {
     return res.end();
   }
   const size = await jpegSize(path.join(ORIGINALS, originalName(year, day)));
-  // El original se guarda sin girar: la copia para pantalla dice si va en vertical
-  const view = await jpegSize(path.join(VIEWS, viewName(year, day)));
+  const { w, h } = await cropOf(year, day);
   const long = Math.max(size.width, size.height), short = Math.min(size.width, size.height);
-  const wide = view.width > view.height;
-  sendJson(res, 200, { price, width: wide ? long : short, height: wide ? short : long });
+  // El original se guarda sin girar: su sentido sale de la proporción del recorte (1000 × 1430)
+  const wide = 1000 / 1430 * h / w > 1;
+  sendJson(res, 200, { price, width: Math.round(w * (wide ? long : short)), height: Math.round(h * (wide ? short : long)) });
 }
 
 async function handleApiProyectoText(body, res) {
@@ -2141,7 +2159,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (sub === 'vista' && method === 'PUT') {
           const body = await readRequestBody(req, 4 * MiB);
-          await serialized(() => handleApiViewShrink(body, res, year, day));
+          await serialized(() => handleApiView(body, res, year, day, reqUrl.searchParams));
           return;
         }
         if (sub === 'original' && (method === 'GET' || method === 'HEAD')) {

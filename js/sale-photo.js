@@ -3,44 +3,21 @@ import { JpegStrips } from './jpeg-strips.js?v=1';
 
 const STRIP = 512;
 
-/** El original se guarda sin girar: el giro dado en el panel se deduce de la copia para pantalla. */
-function rotationOf(original, view) {
-  const side = 32;
-  const sample = (image, rotation) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = side;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.imageSmoothingQuality = 'high';
-    ctx.translate(side / 2, side / 2);
-    ctx.rotate(rotation * Math.PI / 180);
-    ctx.drawImage(image, -side / 2, -side / 2, side, side);
-    return ctx.getImageData(0, 0, side, side).data;
-  };
-  const target = sample(view, 0);
-  const portrait = view.width < view.height;
-  let best = 0, least = Infinity;
-  for (const rotation of [0, 90, 180, 270]) {
-    const w = rotation % 180 ? original.height : original.width;
-    const h = rotation % 180 ? original.width : original.height;
-    if (w !== h && view.width !== view.height && (w < h) !== portrait) continue;
-    const error = sample(original, rotation).reduce((sum, v, i) => sum + Math.abs(v - target[i]), 0);
-    if (error < least) { best = rotation; least = error; }
-  }
-  return best;
-}
-
-/** Foto original a tamaño completo, con el marco y la firma alrededor. JPG sin EXIF. */
-export async function framedOriginal({ original, view, year, day, progress }) {
+/** El recorte de la galería sobre el original, con todos sus píxeles, y el marco alrededor. JPG sin EXIF. */
+export async function framedOriginal({ original, crop, year, day, progress }) {
   const url = URL.createObjectURL(original);
   const canvas = document.createElement('canvas');
   try {
-    const [image, small, signature] = await Promise.all([
-      picture(url), picture(view), picture('/icons/firma-david.webp?v=1'),
+    const [image, signature] = await Promise.all([
+      picture(url), picture('/icons/firma-david.webp?v=1'),
       document.fonts?.load('400 36px Inter').catch(() => {})
     ]);
-    const rotation = rotationOf(image, small);
+    const { rotation } = crop;
     const turned = rotation % 180 !== 0;
-    const photo = { width: turned ? image.height : image.width, height: turned ? image.width : image.height };
+    const full = { width: turned ? image.height : image.width, height: turned ? image.width : image.height };
+    const photo = { width: Math.round(crop.w * full.width), height: Math.round(crop.h * full.height) };
+    const left = Math.min(Math.round(crop.x * full.width), full.width - photo.width);
+    const above = Math.min(Math.round(crop.y * full.height), full.height - photo.height);
     const { width, height, scale } = fullFrameSize(photo);
     const jpeg = new JpegStrips(width, height);
     canvas.width = width;
@@ -52,7 +29,11 @@ export async function framedOriginal({ original, view, year, day, progress }) {
       ctx.setTransform(scale, 0, 0, scale, 0, -top);
       paintFrame(ctx, photo, signature, year, day, scale, (x, y) => {
         // Sin escalar y en píxeles enteros: la foto conserva todos los suyos
-        ctx.setTransform(1, 0, 0, 1, x + photo.width / 2, y - top + photo.height / 2);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.beginPath();
+        ctx.rect(x, y - top, photo.width, photo.height);
+        ctx.clip();
+        ctx.translate(x - left + full.width / 2, y - top - above + full.height / 2);
         ctx.rotate(rotation * Math.PI / 180);
         ctx.drawImage(image, -image.width / 2, -image.height / 2);
       });
