@@ -1,4 +1,4 @@
-import { openCards } from './cards.js?v=50';
+import { openCards } from './cards.js?v=51';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
 import { copyExif } from '/js/exif-date.js?v=1';
@@ -122,8 +122,7 @@ class AdminApp {
       const photo = this.getSelectedPhotoInfo();
       if (!photo?.hasPhoto) return;
       openCards({ year: this.year, day: photo.day,
-        src: photo.hasView ? this.apiUrl('/api/admin/photos/' + photo.day + '/vista') : photo.url,
-        fallback: photo.url });
+        src: photo.url });
     };
     this.ending.oninput = () => { this.endingSave.disabled = false; };
     this.endingSave.onclick = async () => {

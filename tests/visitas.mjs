@@ -1,6 +1,6 @@
 import { birthday, visitHistory } from '../js/visits.js';
 import { complete, dominant, projectRing } from '../js/finale.js';
-import { cardCaption, frameLayout, wallLayout } from '../js/cards.js';
+import { cardCaption, downloadLayout, frameLayout, wallLayout } from '../js/cards.js';
 import assert from 'node:assert/strict';
 const store=new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)} });
@@ -39,6 +39,7 @@ for (const [width,height] of [[4200,1600],[1200,3000],[999,999],[1000,1430]]) {
   assert(Math.abs(w.w/w.h-frame.width/frame.height)<0.02);
  }
 }
+assert.deepEqual(downloadLayout({width:1000,height:1430}),{width:864,height:1230,photo:{x:132,y:132,w:600,h:858}});
 assert.equal(cardCaption(2028,60),'29 DE FEBRERO DE 2028   ·   060 / 366');
 assert.equal(cardCaption(2027,1),'1 DE ENERO DE 2027   ·   001 / 365');
 console.log('OK: visits, favorites, date validation, private history per year, frame and wall layouts, finale 365/366, dominant colors');

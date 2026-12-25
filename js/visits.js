@@ -1,5 +1,5 @@
 import { formatDayInfo } from './config.js?v=42';
-import { openCards } from './cards.js?v=50';
+import { openCards } from './cards.js?v=51';
 
 export function birthday(year, month, day) {
   const date = new Date(Date.UTC(year, month - 1, day));
@@ -216,9 +216,7 @@ export function initVisits({ year, catalog, current, openDay, linkShare, refresh
     update,
     detail(day) { history.mark(day); heartState(day); },
     share(day) {
-      const crop = catalog.getImageUrlForDay(day);
-      openCards({ year, day, src: catalog.manifest.fullDays?.includes(day) ? '/api/vista/' + year + '/' + day + '.jpg' : crop,
-        fallback: crop, link: location.origin + '/' + year + '/' + day, onLink: () => linkShare(day) });
+      openCards({ year, day, src: catalog.getImageUrlForDay(day), link: location.origin + '/' + year + '/' + day, onLink: () => linkShare(day) });
     }
   };
 }
