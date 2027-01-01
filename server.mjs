@@ -121,6 +121,15 @@ function photoFile(year, day, version, ext = '.jpg') {
 
 const VERSION_RE = /^(\d\d)-(\d\d)-(\d{4})-(original|venta|descarga|galeria)(\.(?:webp|jpe?g|png))$/;
 
+// Medidas del cuadro que se descarga (downloadLayout en js/cards.js). Una copia guardada con otras es de un
+// marco anterior: no se sirve, y el panel la vuelve a preparar
+const DOWNLOAD_SIZE = { width: 960, height: 1280 };
+
+async function isCurrentDownload(file) {
+  const size = await jpegSize(file).catch(() => null);
+  return size?.width === DOWNLOAD_SIZE.width && size.height === DOWNLOAD_SIZE.height;
+}
+
 /** Contenido de una carpeta. Solo está vacía si no existe: un fallo de permisos o de disco no es «no hay fotos». */
 async function readDir(dir) {
   try {
@@ -145,6 +154,7 @@ async function listVersions(year) {
       // Prioriza .webp si coexistieran extensiones
       if (out[version][day] && ext !== '.webp') continue;
       const stat = await fsp.stat(path.join(dir, entry));
+      if (version === 'descarga' && !await isCurrentDownload(path.join(dir, entry))) continue;
       out[version][day] = { ext, mtime: Math.round(stat.mtimeMs), size: stat.size };
     }
   }

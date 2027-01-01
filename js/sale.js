@@ -1,4 +1,4 @@
-import { fullFrameSize, freeDownload, saveFile, openStage } from './cards.js?v=58';
+import { fullFrameSize, freeDownload, saveFile, openStage } from './cards.js?v=59';
 
 /** Días a la venta. Sin número de WhatsApp en el panel, la lista llega vacía y no se enseña nada. */
 export async function loadSale(year) {
@@ -19,7 +19,7 @@ export async function openSale({ year, day, crop, wallRect, cover }) {
         </section>
         <section>
           <div class="sale-row"><h3>Para pantalla</h3><b>Gratis</b></div>
-          <p>La misma imagen, en tamaño pequeño.<span>864 × 1230 px</span></p>
+          <p>La misma foto, en tamaño pequeño.<span>960 × 1280 px</span></p>
           <button data-free class="lamina-btn" type="button">Descargar</button>
           <p class="sale-note" role="status"></p>
         </section>` });
