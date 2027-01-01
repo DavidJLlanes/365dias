@@ -39,7 +39,7 @@ for (const [width,height] of [[4200,1600],[1200,3000],[999,999],[1000,1430]]) {
   assert(Math.abs(w.w/w.h-frame.width/frame.height)<0.02);
  }
 }
-assert.deepEqual(downloadLayout({width:1000,height:1430}),{width:864,height:1230,photo:{x:132,y:132,w:600,h:858}});
+assert.deepEqual(downloadLayout({width:1000,height:1430}),{width:960,height:1280,photo:{x:180,y:180,w:600,h:858}});
 { const {width,height}=fullFrameSize({width:4284,height:5712}); assert.deepEqual([width,height],[6169,8368]); }
 assert.equal(cardCaption(2028,60),'29 DE FEBRERO DE 2028   ·   060 / 366');
 assert.equal(cardCaption(2027,1),'1 DE ENERO DE 2027   ·   001 / 365');

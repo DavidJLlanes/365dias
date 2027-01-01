@@ -15,6 +15,8 @@ const FOOT = 600;     // espacio para la firma y la fecha
 export const FRAME_SCALE_WIDTH = FRAME_WIDTH - 2 * MARGIN; // ancho de la foto a escala 1
 const WALL_WIDTH = 1080;
 const PHOTO_WIDTH = 600; // ancho de la foto en la descarga del cuadro
+// Cuadro que se descarga: 3:4 exacto, para que Instagram lo publique entero, sin recortar el canto
+const POST = { width: 2400, height: 3200, margin: 450, room: 2145 };
 
 export function picture(url) {
   return new Promise((resolve, reject) => {
@@ -74,6 +76,14 @@ export function frameLayout(image) {
   return { width: FRAME_WIDTH, height: h + MARGIN + FOOT, photo: { x: MARGIN, y: MARGIN, w, h } };
 }
 
+/** Medidas del cuadro que se descarga: el mismo marco, con más aire a los lados hasta llegar a 3:4. */
+export function postLayout(image) {
+  const { width, height, margin, room } = POST;
+  const scale = Math.min(FRAME_SCALE_WIDTH / image.width, room / image.height);
+  const w = Math.round(image.width * scale), h = Math.round(image.height * scale);
+  return { width, height, photo: { x: Math.round((width - w) / 2), y: margin + Math.round((room - h) / 2), w, h } };
+}
+
 /** Medidas del archivo a resolución original: la foto con todos sus píxeles y el marco alrededor. */
 export function fullFrameSize(photo) {
   const layout = frameLayout(photo), scale = photo.width / FRAME_SCALE_WIDTH;
@@ -89,8 +99,8 @@ export function cardCaption(year, day) {
 
 /** Marco Flotante: caja negra con canto marfil, la foto suspendida dentro y la firma debajo.
     Con otra escala, quien llama prepara la transformación del lienzo y puede colocar la foto él mismo. */
-export function paintFrame(ctx, image, signature, year, day, scale = 1, drawPhoto = null) {
-  const { width: W, height: H, photo } = frameLayout(image);
+export function paintFrame(ctx, image, signature, year, day, scale = 1, drawPhoto = null, layout = frameLayout(image)) {
+  const { width: W, height: H, photo } = layout;
   const e = EDGE;
   ctx.imageSmoothingQuality = 'high';
 
@@ -141,12 +151,13 @@ export function paintFrame(ctx, image, signature, year, day, scale = 1, drawPhot
   spacedText(ctx, cardCaption(year, day), W / 2, y + h + 455, 8);
 }
 
-/** Tamaño del cuadro que se descarga: la foto mide PHOTO_WIDTH de ancho. */
+/** Tamaño del cuadro que se descarga: la foto mide PHOTO_WIDTH de ancho. Si cambia, hay que cambiar
+    DOWNLOAD_SIZE en server.mjs para que las copias guardadas se vuelvan a preparar. */
 export function downloadLayout(image) {
-  const { width, height, photo } = frameLayout(image);
-  const k = PHOTO_WIDTH / photo.w;
+  const { width, height, photo } = postLayout(image);
+  const k = PREVIEW;
   return { width: Math.round(width * k), height: Math.round(height * k),
-    photo: { x: photo.x * k, y: photo.y * k, w: PHOTO_WIDTH, h: Math.round(photo.h * k) } };
+    photo: { x: photo.x * k, y: photo.y * k, w: Math.round(photo.w * k), h: Math.round(photo.h * k) } };
 }
 
 /** Sitio del cuadro colgado en la pared, para los formatos de redes. */
@@ -215,12 +226,11 @@ export async function saveFile(file) {
   return true;
 }
 
-function fullFrame(image, signature, year, day) {
-  const size = frameLayout(image);
+function fullFrame(image, signature, year, day, size = frameLayout(image)) {
   const frame = document.createElement('canvas');
   frame.width = size.width;
   frame.height = size.height;
-  paintFrame(frame.getContext('2d'), image, signature, year, day);
+  paintFrame(frame.getContext('2d'), image, signature, year, day, 1, null, size);
   return frame;
 }
 
@@ -270,7 +280,7 @@ export async function freeDownload(photo) {
 export async function framedDownload({ src, year, day }) {
   const [image, signature] = await cardSources(src);
   const canvas = document.createElement('canvas');
-  const frame = fullFrame(image, signature, year, day);
+  const frame = fullFrame(image, signature, year, day, postLayout(image));
   try {
     paintDownload(canvas, frame, image);
     return await cardFile(canvas, year, day, 'cuadro');
@@ -302,8 +312,9 @@ let opening = false;
 /** Pantalla negra con el cuadro a un lado y `content` al otro. La foto sale de su cuadro en la sala,
     se enmarca por el camino y vuelve a él al cerrar. La usan Compartir y Comprar.
     `wallRect` da el sitio de la foto en pantalla y `cover` avisa de cuándo la sala queda tapada.
+    `frameOf` da las medidas del marco de la muestra.
     Con `plain` (el panel, donde no hay sala) se abre y se cierra de golpe, sin capas transparentes. */
-export async function openStage({ year, day, src, title, content, className = '', wallRect, cover, plain = false }) {
+export async function openStage({ year, day, src, title, content, className = '', wallRect, cover, frameOf = frameLayout, plain = false }) {
   if (opening) return null;
   opening = true;
   const quiet = plain || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -327,12 +338,12 @@ export async function openStage({ year, day, src, title, content, className = ''
   let layout = null;
   const sources = src ? cardSources(src) : null;
   const prepared = sources?.then(([image, signature]) => {
-    const size = frameLayout(image);
+    const size = frameOf(image);
     print.width = Math.round(size.width * PREVIEW);
     print.height = Math.round(size.height * PREVIEW);
     const ctx = print.getContext('2d');
     ctx.scale(PREVIEW, PREVIEW);
-    paintFrame(ctx, image, signature, year, day, PREVIEW);
+    paintFrame(ctx, image, signature, year, day, PREVIEW, null, size);
     layout = size;
   }).catch(() => {});
   await Promise.race([prepared, new Promise(resolve => setTimeout(resolve, 450))]);
@@ -408,7 +419,7 @@ export async function openStage({ year, day, src, title, content, className = ''
 }
 
 export async function openCards({ year, day, src, link, onLink, wallRect, cover, plain }) {
-  const stage = await openStage({ year, day, src, wallRect, cover, plain, title: 'Compártela', content: `
+  const stage = await openStage({ year, day, src, wallRect, cover, frameOf: postLayout, plain, title: 'Compártela', content: `
         <div class="lamina-formats" role="group" aria-label="Formato de la imagen"></div>
         <button data-download class="lamina-btn is-main" type="button">Descargar</button>
         <button data-share class="lamina-btn" type="button" hidden>Compartir imagen</button>
@@ -459,7 +470,7 @@ export async function openCards({ year, day, src, link, onLink, wallRect, cover,
         if (id === generation) file = ready;
       } else {
         const canvas = document.createElement('canvas');
-        const frame = fullFrame(image, signature, year, day);
+        const frame = fullFrame(image, signature, year, day, height ? undefined : postLayout(image));
         if (height) {
           canvas.width = WALL_WIDTH;
           canvas.height = height;
