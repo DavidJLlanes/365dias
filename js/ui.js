@@ -40,7 +40,7 @@ export class GalleryUI {
     this.dpCloseBtn = this.detailUi.querySelector('.dp-close-btn');
     this.dpCursorEl = this.detailUi.querySelector('.dp-cursor');
     this.dpCaptionEl = this.detailUi.querySelector('.dp-caption');
-    this.dpShareBtn = this.detailUi.querySelector('.dp-share');
+    this.dpShareBtn = this.detailUi.querySelector('.dp-enviar');
     this.introYearsEl = document.getElementById('intro-years');
 
     this.topdownUi = document.getElementById('topdown-ui');

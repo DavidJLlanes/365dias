@@ -1,15 +1,15 @@
-/* Venta: la pantalla y su aparición son las de Compartir (.share, en visits.css) */
-.sale section { padding: 22px 0 24px; border-top: 1px solid var(--share-hair); }
+/* Venta: la pantalla y su aparición son las de Compartir (.lamina, en visits.css) */
+.sale section { padding: 22px 0 24px; border-top: 1px solid var(--lamina-hair); }
 .sale-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
-.sale-row :is(h3, b) { margin: 0; font: 300 27px/1.2 var(--share-serif); font-variant-numeric: lining-nums; white-space: nowrap; color: var(--share-ink); }
-.sale section p { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--share-soft); }
+.sale-row :is(h3, b) { margin: 0; font: 300 27px/1.2 var(--lamina-serif); font-variant-numeric: lining-nums; white-space: nowrap; color: var(--lamina-ink); }
+.sale section p { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--lamina-soft); }
 .sale section p span { display: block; }
-.sale.share .share-btn { margin: 18px 0 0; }
+.sale.lamina .lamina-btn { margin: 18px 0 0; }
 .sale .sale-note { font-size: 12px; }
 .sale .sale-note:empty { display: none; }
 @media (max-width: 760px) {
-  .sale { --share-stage: 28svh; }
+  .sale { --lamina-stage: 28svh; }
   .sale section { padding: 15px 0 17px; }
   .sale-row :is(h3, b) { font-size: 24px; }
-  .sale.share .share-btn { margin-top: 12px; }
+  .sale.lamina .lamina-btn { margin-top: 12px; }
 }

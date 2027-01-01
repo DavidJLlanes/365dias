@@ -1,4 +1,4 @@
-import { fullFrameSize, freeDownload, saveFile, openStage } from './cards.js?v=57';
+import { fullFrameSize, freeDownload, saveFile, openStage } from './cards.js?v=58';
 
 /** Días a la venta. Sin número de WhatsApp en el panel, la lista llega vacía y no se enseña nada. */
 export async function loadSale(year) {
@@ -14,18 +14,18 @@ export async function openSale({ year, day, crop, wallRect, cover }) {
         <section>
           <div class="sale-row"><h3>Resolución original</h3><b data-price></b></div>
           <p>El encuadre de la galería, con marco y firma.<span data-size></span></p>
-          <a class="share-btn is-main" target="_blank" rel="noopener">Pedir por WhatsApp</a>
+          <a class="lamina-btn is-main" target="_blank" rel="noopener">Pedir por WhatsApp</a>
           <p class="sale-note">Pago por Bizum. Recibes el archivo por WhatsApp.</p>
         </section>
         <section>
           <div class="sale-row"><h3>Para pantalla</h3><b>Gratis</b></div>
           <p>La misma imagen, en tamaño pequeño.<span>864 × 1230 px</span></p>
-          <button data-free class="share-btn" type="button">Descargar</button>
+          <button data-free class="lamina-btn" type="button">Descargar</button>
           <p class="sale-note" role="status"></p>
         </section>` });
   if (!stage) return;
   const find = selector => stage.dialog.querySelector(selector);
-  const status = find('[role=status]'), free = find('[data-free]'), order = find('a.share-btn');
+  const status = find('[role=status]'), free = find('[data-free]'), order = find('a.lamina-btn');
   order.href = '/api/venta/' + year + '/' + day + '/whatsapp';
 
   let ready = null;
