@@ -1,5 +1,5 @@
-import { openCards, picture, framedDownload } from './cards.js?v=56';
-import { framedOriginal } from './sale-photo.js?v=5';
+import { openCards, picture, framedDownload, saveFile, savesWithSheet } from './cards.js?v=57';
+import { framedOriginal } from './sale-photo.js?v=6';
 import { matchCrop } from './crop-match.js?v=1';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
@@ -152,12 +152,18 @@ class AdminApp {
     this.endingSave = document.getElementById('ending-save');
     this.saleBtn = document.getElementById('download-sale');
     this.saleBtn.onclick = () => this.downloadSale();
+    this.originalLink = document.getElementById('download-original');
+    this.originalLink.onclick = e => {
+      if (!savesWithSheet()) return; // el navegador descarga el enlace él solo
+      e.preventDefault();
+      this.downloadOriginal();
+    };
     this.cards = document.getElementById('admin-cards');
     this.cards.onclick = () => {
       const photo = this.getSelectedPhotoInfo();
       if (!photo?.hasPhoto) return;
       openCards({ year: this.year, day: photo.day,
-        src: photo.url });
+        src: photo.url, plain: true });
     };
     this.ending.oninput = () => { this.endingSave.disabled = false; };
     this.endingSave.onclick = async () => {
@@ -928,7 +934,7 @@ class AdminApp {
     this.resetDeletePhotoBtn();
     this.cards.hidden = !info.hasPhoto;
     this.deletePhotoBtn.hidden = !info.hasPhoto && !info.original;
-    const link = document.getElementById('download-original');
+    const link = this.originalLink;
     link.hidden = !info.original;
     if (info.original) {
       link.href = this.apiUrl(`/api/admin/photos/${info.day}/original`);
@@ -970,6 +976,41 @@ class AdminApp {
     }
   }
 
+  /** En la app del iPhone: trae el archivo privado y abre la hoja de guardar. Si el iPhone pide
+      otro toque porque ha tardado, el archivo se queda listo para el siguiente. */
+  async saveWithSheet(url, name, version) {
+    const key = url + '#' + version;
+    if (this.readyFile?.key !== key) {
+      this.readyFile = null;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error('No se pudo abrir el archivo.');
+      this.readyFile = { key, file: new File([await res.blob()], name, { type: 'image/jpeg' }) };
+    }
+    if (await saveFile(this.readyFile.file)) {
+      this.readyFile = null;
+      return true;
+    }
+    this.showToast('Archivo listo. Toca el botón otra vez para guardarlo.', 'ok');
+    return false;
+  }
+
+  async downloadOriginal() {
+    const info = this.getSelectedPhotoInfo();
+    const link = this.originalLink;
+    if (!info?.original || this.savingOriginal) return;
+    this.savingOriginal = true;
+    const label = link.textContent;
+    link.textContent = 'Preparando…';
+    try {
+      await this.saveWithSheet(this.apiUrl(`/api/admin/photos/${info.day}/original`), info.original, info.updatedAt);
+    } catch (err) {
+      this.showToast(err.message || 'No se pudo descargar el original.', 'error');
+    } finally {
+      this.savingOriginal = false;
+      if (link.textContent === 'Preparando…') link.textContent = label; // puede haber cambiado de día
+    }
+  }
+
   /** Copia para el comprador: el recorte de la galería a tamaño completo, con marco y firma, sin EXIF. */
   async downloadSale() {
     const info = this.getSelectedPhotoInfo();
@@ -981,8 +1022,15 @@ class AdminApp {
         this.saleBtn.textContent = 'Enmarcando…';
         await this.saveFramed('venta', info, year, text => { this.saleBtn.textContent = text[0].toUpperCase() + text.slice(1); });
       }
+      const url = `/api/admin/photos/${info.day}/venta?year=${year}`;
+      if (savesWithSheet()) {
+        this.saleBtn.textContent = 'Preparando…';
+        const name = info.original.replace(/-original\.\w+$/, '-venta.jpg');
+        if (await this.saveWithSheet(url, name, info.updatedAt)) this.showToast('En WhatsApp, envíala como documento.', 'ok');
+        return;
+      }
       const link = document.createElement('a');
-      link.href = `/api/admin/photos/${info.day}/venta?year=${year}`;
+      link.href = url;
       link.download = '';
       document.body.appendChild(link);
       link.click();

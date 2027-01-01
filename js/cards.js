@@ -190,7 +190,21 @@ export function paintWall(ctx, frame, height) {
   ctx.drawImage(frame, x, y, w, h);
 }
 
-export function saveFile(file) {
+/** La web instalada en la pantalla de inicio del iPhone no admite descargas (WebKit 209407):
+    allí se guarda desde la hoja del sistema, que ofrece Fotos y Archivos. */
+export const savesWithSheet = () => navigator.standalone === true
+  && Boolean(navigator.canShare?.({ files: [new File([''], 'foto.jpg', { type: 'image/jpeg' })] }));
+
+/** Devuelve false si el sistema pide otro toque: pasa cuando el archivo ha tardado en prepararse. */
+export async function saveFile(file) {
+  if (savesWithSheet()) {
+    try { await navigator.share({ files: [file] }); }
+    catch (err) {
+      if (err.name === 'NotAllowedError') return false;
+      if (err.name !== 'AbortError') throw err;
+    }
+    return true;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file);
   a.download = file.name;
@@ -198,6 +212,7 @@ export function saveFile(file) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
 }
 
 function fullFrame(image, signature, year, day) {
@@ -286,21 +301,22 @@ let opening = false;
 
 /** Pantalla negra con el cuadro a un lado y `content` al otro. La foto sale de su cuadro en la sala,
     se enmarca por el camino y vuelve a él al cerrar. La usan Compartir y Comprar.
-    `wallRect` da el sitio de la foto en pantalla y `cover` avisa de cuándo la sala queda tapada. */
-export async function openStage({ year, day, src, title, content, className = '', wallRect, cover }) {
+    `wallRect` da el sitio de la foto en pantalla y `cover` avisa de cuándo la sala queda tapada.
+    Con `plain` (el panel, donde no hay sala) se abre y se cierra de golpe, sin capas transparentes. */
+export async function openStage({ year, day, src, title, content, className = '', wallRect, cover, plain = false }) {
   if (opening) return null;
   opening = true;
-  const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const quiet = plain || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dialog = document.createElement('dialog');
-  dialog.className = 'share ' + className;
+  dialog.className = 'share ' + className + (plain ? ' is-plain' : '');
   dialog.setAttribute('aria-labelledby', 'share-title');
   dialog.innerHTML = `
     <div class="share-bg"></div>
     <div class="share-scroll"><div class="share-body">
       <div class="share-stage"><canvas data-print></canvas></div>
-      <div class="share-text"><p class="share-eyebrow"></p><h2 id="share-title"></h2>${content}</div>
+      <div class="share-text"><p class="share-eyebrow"></p><h2 id="share-title" tabindex="-1" autofocus></h2>${content}</div>
     </div></div>
-    <button class="share-close" type="button" aria-label="Cerrar" autofocus><span></span><span></span></button>`;
+    <button class="share-close" type="button" aria-label="Cerrar"><span></span><span></span></button>`;
   const print = dialog.querySelector('[data-print]');
   dialog.querySelector('h2').textContent = title;
   dialog.querySelector('.share-eyebrow').textContent = 'Día ' + day + ' · ' + cardCaption(year, day).split('   ')[0].toLowerCase();
@@ -346,7 +362,7 @@ export async function openStage({ year, day, src, title, content, className = ''
   let flight, closing = false;
   const from = spot(print, layout);
   if (from) flight = run(print, [{ ...from, opacity: 1 }, { transform: 'none', clipPath: 'inset(0%)', opacity: 1 }], FLIGHT_MS);
-  else prepared?.then(() => {
+  else if (!plain) prepared?.then(() => {
     if (!closing) flight = run(print, [{ transform: 'scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], 900, 'cubic-bezier(0.22, 1, 0.36, 1)');
   });
   void dialog.offsetWidth; // fija el estado inicial para que el fundido arranque con el vuelo
@@ -359,6 +375,7 @@ export async function openStage({ year, day, src, title, content, className = ''
     closing = true;
     cover?.(false); // la sala vuelve a dibujarse antes de que empiece a verse
     dialog.classList.remove('is-open');
+    if (plain) return dialog.close();
     let back = null;
     const canvas = shown?.canvas;
     if (flight && canvas) {
@@ -390,8 +407,8 @@ export async function openStage({ year, day, src, title, content, className = ''
   return { dialog, print, show: (canvas, size) => show(canvas || print, size || layout), sources, settled, quiet, isClosing: () => closing };
 }
 
-export async function openCards({ year, day, src, link, onLink, wallRect, cover }) {
-  const stage = await openStage({ year, day, src, wallRect, cover, title: 'Compártela', content: `
+export async function openCards({ year, day, src, link, onLink, wallRect, cover, plain }) {
+  const stage = await openStage({ year, day, src, wallRect, cover, plain, title: 'Compártela', content: `
         <div class="share-formats" role="group" aria-label="Formato de la imagen"></div>
         <button data-download class="share-btn is-main" type="button">Descargar</button>
         <button data-share class="share-btn" type="button" hidden>Compartir imagen</button>
@@ -492,7 +509,9 @@ export async function openCards({ year, day, src, link, onLink, wallRect, cover 
   download.onclick = async () => {
     const id = generation;
     await making;
-    if (file && id === generation && !isClosing()) saveFile(file);
+    if (!file || id !== generation || isClosing()) return;
+    try { if (!await saveFile(file)) status.textContent = 'Imagen lista. Toca Descargar otra vez.'; }
+    catch { status.textContent = 'No se pudo guardar la imagen. Prueba de nuevo.'; }
   };
   share.onclick = async () => {
     if (!file) return; // sigue enmarcando: el aviso ya está en pantalla

@@ -71,6 +71,7 @@
 .share-links button { min-height: 44px; padding: 0; font-size: 13px; color: var(--share-soft); transition: color .4s ease; }
 .share-links button:hover { color: var(--share-ink); }
 .share-note { min-height: 1.5em; margin: 6px 0 0; font-size: 12px; text-align: center; color: var(--share-dim); overflow-wrap: anywhere; }
+.share h2:focus { outline: none; }
 .share :focus-visible { outline: 1px solid var(--share-soft); outline-offset: 3px; }
 
 .share .share-close {
@@ -96,6 +97,9 @@
   .share h2 { margin-bottom: 16px; text-align: center; }
   .share-formats { margin-bottom: 18px; padding: 4px 0; }
 }
+/* En el panel no hay sala de la que salir: negro desde el principio, sin fundidos */
+.share.is-plain { background: #000; }
+.share.is-plain, .share.is-plain * { transition: none !important; will-change: auto !important; }
 @media (prefers-reduced-motion: reduce) {
   .share, .share * { transition-duration: .01s !important; transition-delay: 0s !important; }
 }
