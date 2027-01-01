@@ -1,7 +1,7 @@
 const formats = [
   [null, 'Cuadro', 'cuadro'],
   [1920, 'Historia', '9x16'],
-  [1350, '4:5', '4x5'],
+  [1440, 'Pared', 'pared'],
   [1080, '1:1', '1x1']
 ];
 
@@ -162,7 +162,7 @@ export function downloadLayout(image) {
 
 /** Sitio del cuadro colgado en la pared, para los formatos de redes. */
 export function wallLayout(frame, height) {
-  const room = height === 1920 ? [800, 1360] : height === 1350 ? [900, 1170] : [940, 940];
+  const room = height === 1920 ? [800, 1360] : height === 1440 ? [900, 1200] : [940, 940];
   const scale = Math.min(room[0] / frame.width, room[1] / frame.height);
   const w = Math.round(frame.width * scale), h = Math.round(frame.height * scale);
   return { x: Math.round((WALL_WIDTH - w) / 2), y: Math.round((height - h) / 2 - height * 0.008), w, h };
