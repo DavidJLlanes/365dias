@@ -1,107 +1,108 @@
 @font-face { font-family: "Cormorant Garamond"; font-weight: 300; src: url("/fonts/cormorant-garamond-latin-300-normal.woff2") format("woff2"); }
 @font-face { font-family: "Cormorant Garamond"; font-weight: 500; src: url("/fonts/cormorant-garamond-latin-500-normal.woff2") format("woff2"); }
 
+/* Nada de clases «share-…» ni «social-…»: los bloqueadores de anuncios las ocultan y la ventana sale vacía. */
 /* Compartir: la foto sale de su cuadro y el negro llega con ella. Misma composición que Comprar.
    También se usa en /admin, así que no depende de las variables de la galería. */
-.share {
-  --share-ink: rgba(244, 240, 232, .94);
-  --share-soft: rgba(244, 240, 232, .72);
-  --share-dim: rgba(244, 240, 232, .5);
-  --share-hair: rgba(244, 240, 232, .14);
-  --share-serif: "Cormorant Garamond", Garamond, "Times New Roman", serif;
-  --share-ease: cubic-bezier(.22, 1, .36, 1);
-  --share-stage: min(76vh, 780px);
+.lamina {
+  --lamina-ink: rgba(244, 240, 232, .94);
+  --lamina-soft: rgba(244, 240, 232, .72);
+  --lamina-dim: rgba(244, 240, 232, .5);
+  --lamina-hair: rgba(244, 240, 232, .14);
+  --lamina-serif: "Cormorant Garamond", Garamond, "Times New Roman", serif;
+  --lamina-ease: cubic-bezier(.22, 1, .36, 1);
+  --lamina-stage: min(76vh, 780px);
   position: fixed; inset: 0;
   width: 100%; height: 100%; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0; overflow: hidden;
-  background: transparent; color: var(--share-ink); color-scheme: dark;
+  background: transparent; color: var(--lamina-ink); color-scheme: dark;
   font: 400 14px/1.5 Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
-.share::backdrop { background: transparent; }
+.lamina::backdrop { background: transparent; }
 /* Una ventana modal tapa el cursor propio de la web: aquí manda el del sistema, y la clase
    repetida gana a «html.has-cursor *», que lo oculta en el resto de la galería */
-.share.share, .share.share * { cursor: auto !important; }
-.share.share :is(button, a), .share.share button * { cursor: pointer !important; }
-.share [hidden], #download-original[hidden], #download-sale[hidden], #admin-cards[hidden] { display: none !important; }
-.share-bg { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .8s cubic-bezier(.45, 0, .55, 1); }
-.share.is-open .share-bg { opacity: 1; transition: opacity .9s var(--share-ease); }
-.share-scroll { position: absolute; inset: 0; display: flex; overflow: hidden auto; overscroll-behavior: contain; }
-.share-body {
+.lamina.lamina, .lamina.lamina * { cursor: auto !important; }
+.lamina.lamina :is(button, a), .lamina.lamina button * { cursor: pointer !important; }
+.lamina [hidden], #download-original[hidden], #download-sale[hidden], #admin-cards[hidden] { display: none !important; }
+.lamina-bg { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .8s cubic-bezier(.45, 0, .55, 1); }
+.lamina.is-open .lamina-bg { opacity: 1; transition: opacity .9s var(--lamina-ease); }
+.lamina-scroll { position: absolute; inset: 0; display: flex; overflow: hidden auto; overscroll-behavior: contain; }
+.lamina-body {
   box-sizing: border-box; width: min(1120px, 100%); margin: auto; padding: 72px 48px;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
   gap: clamp(40px, 8vw, 120px); align-items: center;
 }
-.share-stage { position: relative; z-index: 1; display: grid; place-items: center end; height: var(--share-stage); }
-.share-stage canvas { grid-area: 1 / 1; display: block; min-width: 0; min-height: 0; max-width: 100%; max-height: var(--share-stage); }
-.share-stage canvas { transform-origin: 0 0; will-change: transform, opacity; }
-.share-stage [data-print] { transition: visibility 0s; }
-.share-stage [data-print].is-hidden { visibility: hidden; transition: visibility 0s .3s; }
-.share-stage [data-wall] { opacity: 0; pointer-events: none; transition: opacity .3s ease; }
-.share-stage [data-wall].is-shown { opacity: 1; pointer-events: auto; transition: opacity .7s var(--share-ease); }
+.lamina-stage { position: relative; z-index: 1; display: grid; place-items: center end; height: var(--lamina-stage); }
+.lamina-stage canvas { grid-area: 1 / 1; display: block; min-width: 0; min-height: 0; max-width: 100%; max-height: var(--lamina-stage); }
+.lamina-stage canvas { transform-origin: 0 0; will-change: transform, opacity; }
+.lamina-stage [data-print] { transition: visibility 0s; }
+.lamina-stage [data-print].is-hidden { visibility: hidden; transition: visibility 0s .3s; }
+.lamina-stage [data-wall] { opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+.lamina-stage [data-wall].is-shown { opacity: 1; pointer-events: auto; transition: opacity .7s var(--lamina-ease); }
 
-.share:not(.is-open) .share-text > * { opacity: 0; transform: translateY(14px); transition: opacity .35s ease, transform .35s ease; }
-.share.is-open .share-text > * { opacity: 1; transform: none; transition: opacity 1.2s var(--share-ease), transform 1.4s var(--share-ease); }
-.share.is-open .share-text > :nth-child(1) { transition-delay: .4s; }
-.share.is-open .share-text > :nth-child(2) { transition-delay: .48s; }
-.share.is-open .share-text > :nth-child(3) { transition-delay: .58s; }
-.share.is-open .share-text > :nth-child(n + 4) { transition-delay: .68s; }
+.lamina:not(.is-open) .lamina-text > * { opacity: 0; transform: translateY(14px); transition: opacity .35s ease, transform .35s ease; }
+.lamina.is-open .lamina-text > * { opacity: 1; transform: none; transition: opacity 1.2s var(--lamina-ease), transform 1.4s var(--lamina-ease); }
+.lamina.is-open .lamina-text > :nth-child(1) { transition-delay: .4s; }
+.lamina.is-open .lamina-text > :nth-child(2) { transition-delay: .48s; }
+.lamina.is-open .lamina-text > :nth-child(3) { transition-delay: .58s; }
+.lamina.is-open .lamina-text > :nth-child(n + 4) { transition-delay: .68s; }
 
-.share-eyebrow { margin: 0 0 18px; font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: var(--share-soft); }
-.share h2 { margin: 0 0 32px; font: 300 clamp(36px, 4.4vw, 54px)/1.05 var(--share-serif); color: var(--share-ink); }
-.share :is(button, a) { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; }
-.share-formats { display: flex; justify-content: space-between; margin-bottom: 26px; padding: 12px 0; border: solid var(--share-hair); border-width: 1px 0; }
-.share-formats button { min-height: 44px; padding: 0; font-size: 13px; color: var(--share-dim); transition: color .4s ease; }
-.share-formats span { position: relative; padding-bottom: 7px; }
-.share-formats span::after {
+.lamina-eyebrow { margin: 0 0 18px; font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: var(--lamina-soft); }
+.lamina h2 { margin: 0 0 32px; font: 300 clamp(36px, 4.4vw, 54px)/1.05 var(--lamina-serif); color: var(--lamina-ink); }
+.lamina :is(button, a) { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; }
+.lamina-formats { display: flex; justify-content: space-between; margin-bottom: 26px; padding: 12px 0; border: solid var(--lamina-hair); border-width: 1px 0; }
+.lamina-formats button { min-height: 44px; padding: 0; font-size: 13px; color: var(--lamina-dim); transition: color .4s ease; }
+.lamina-formats span { position: relative; padding-bottom: 7px; }
+.lamina-formats span::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
-  background: currentColor; transform: scaleX(0); transition: transform .6s var(--share-ease);
+  background: currentColor; transform: scaleX(0); transition: transform .6s var(--lamina-ease);
 }
-.share-formats :is([aria-pressed=true], button:hover) { color: var(--share-ink); }
-.share-formats [aria-pressed=true] span::after { transform: none; }
-.share .share-btn {
+.lamina-formats :is([aria-pressed=true], button:hover) { color: var(--lamina-ink); }
+.lamina-formats [aria-pressed=true] span::after { transform: none; }
+.lamina .lamina-btn {
   box-sizing: border-box; display: flex; align-items: center; justify-content: center;
   width: 100%; min-height: 50px; margin-bottom: 12px; padding: 8px 16px; text-decoration: none;
   transition: border-color .4s ease, background-color .4s ease;
   border: 1px solid rgba(244, 240, 232, .3);
 }
-.share .share-btn:hover { border-color: var(--share-ink); }
-.share .share-btn.is-main { background: #f2ede4; border-color: #f2ede4; color: #141312; }
-.share .share-btn.is-main:hover { background: #fff; }
-.share-links { display: flex; justify-content: center; gap: 28px; }
-.share-links button { min-height: 44px; padding: 0; font-size: 13px; color: var(--share-soft); transition: color .4s ease; }
-.share-links button:hover { color: var(--share-ink); }
-.share-note { min-height: 1.5em; margin: 6px 0 0; font-size: 12px; text-align: center; color: var(--share-dim); overflow-wrap: anywhere; }
-.share h2:focus { outline: none; }
-.share :focus-visible { outline: 1px solid var(--share-soft); outline-offset: 3px; }
+.lamina .lamina-btn:hover { border-color: var(--lamina-ink); }
+.lamina .lamina-btn.is-main { background: #f2ede4; border-color: #f2ede4; color: #141312; }
+.lamina .lamina-btn.is-main:hover { background: #fff; }
+.lamina-links { display: flex; justify-content: center; gap: 28px; }
+.lamina-links button { min-height: 44px; padding: 0; font-size: 13px; color: var(--lamina-soft); transition: color .4s ease; }
+.lamina-links button:hover { color: var(--lamina-ink); }
+.lamina-note { min-height: 1.5em; margin: 6px 0 0; font-size: 12px; text-align: center; color: var(--lamina-dim); overflow-wrap: anywhere; }
+.lamina h2:focus { outline: none; }
+.lamina :focus-visible { outline: 1px solid var(--lamina-soft); outline-offset: 3px; }
 
-.share .share-close {
+.lamina .lamina-close {
   position: absolute; top: max(18px, env(safe-area-inset-top)); right: 18px;
   width: 56px; height: 56px; padding: 0; opacity: 0; transition: opacity .3s ease;
 }
-.share.is-open .share-close { opacity: 1; transition: opacity 1s var(--share-ease) .6s; }
-.share-close span {
+.lamina.is-open .lamina-close { opacity: 1; transition: opacity 1s var(--lamina-ease) .6s; }
+.lamina-close span {
   position: absolute; top: 50%; left: 50%; width: 26px; height: 1px; margin-left: -13px;
-  background: var(--share-soft); transform: rotate(45deg); transition: background-color .4s ease;
+  background: var(--lamina-soft); transform: rotate(45deg); transition: background-color .4s ease;
 }
-.share-close span + span { transform: rotate(-45deg); }
-.share-close:hover span { background: var(--share-ink); }
-.share.is-link .share-body { grid-template-columns: minmax(0, 400px); justify-content: center; }
+.lamina-close span + span { transform: rotate(-45deg); }
+.lamina-close:hover span { background: var(--lamina-ink); }
+.lamina.is-link .lamina-body { grid-template-columns: minmax(0, 400px); justify-content: center; }
 
 @media (max-width: 760px) {
-  .share-body { display: block; padding: max(46px, calc(env(safe-area-inset-top) + 34px)) 26px max(16px, env(safe-area-inset-bottom)); }
-  .share { --share-stage: 44svh; }
-  .share-stage { place-items: center; margin-bottom: 24px; }
+  .lamina-body { display: block; padding: max(46px, calc(env(safe-area-inset-top) + 34px)) 26px max(16px, env(safe-area-inset-bottom)); }
+  .lamina { --lamina-stage: 44svh; }
+  .lamina-stage { place-items: center; margin-bottom: 24px; }
   /* El texto queda bajo el vuelo de la foto: espera a que llegue */
-  .share.is-open .share-text > :nth-child(n) { transition-delay: .85s; }
-  .share-eyebrow { margin-bottom: 8px; text-align: center; }
-  .share h2 { margin-bottom: 16px; text-align: center; }
-  .share-formats { margin-bottom: 18px; padding: 4px 0; }
+  .lamina.is-open .lamina-text > :nth-child(n) { transition-delay: .85s; }
+  .lamina-eyebrow { margin-bottom: 8px; text-align: center; }
+  .lamina h2 { margin-bottom: 16px; text-align: center; }
+  .lamina-formats { margin-bottom: 18px; padding: 4px 0; }
 }
 /* En el panel no hay sala de la que salir: negro desde el principio, sin fundidos */
-.share.is-plain { background: #000; }
-.share.is-plain, .share.is-plain * { transition: none !important; will-change: auto !important; }
+.lamina.is-plain { background: #000; }
+.lamina.is-plain, .lamina.is-plain * { transition: none !important; will-change: auto !important; }
 @media (prefers-reduced-motion: reduce) {
-  .share, .share * { transition-duration: .01s !important; transition-delay: 0s !important; }
+  .lamina, .lamina * { transition-duration: .01s !important; transition-delay: 0s !important; }
 }
 
 #visit-end, #visit-heart {

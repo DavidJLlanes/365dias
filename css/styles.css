@@ -1089,7 +1089,7 @@ body.hud-visible #audio-toggle {
   pointer-events: none;
 }
 
-.dp-share,
+.dp-enviar,
 .dp-buy {
   position: relative;
   min-height: 44px;
@@ -1110,7 +1110,7 @@ body.hud-visible #audio-toggle {
 }
 
 /* El mismo subrayado que El Proyecto y Mi visita en la portada */
-.dp-share::after,
+.dp-enviar::after,
 .dp-buy::after {
   content: "";
   position: absolute;
@@ -1125,7 +1125,7 @@ body.hud-visible #audio-toggle {
   transition: transform 0.6s var(--ease-cine), opacity 0.5s ease;
 }
 
-:is(.dp-share, .dp-buy):is(:hover, :focus-visible)::after {
+:is(.dp-enviar, .dp-buy):is(:hover, :focus-visible)::after {
   transform: scaleX(1.6);
   opacity: 1;
 }
@@ -1134,13 +1134,13 @@ body.hud-visible #audio-toggle {
   display: none;
 }
 
-#detail-ui.is-active :is(.dp-share, .dp-buy) {
+#detail-ui.is-active :is(.dp-enviar, .dp-buy) {
   pointer-events: auto;
   opacity: 1;
 }
 
-.dp-share:hover,
-.dp-share:focus-visible,
+.dp-enviar:hover,
+.dp-enviar:focus-visible,
 .dp-buy:hover,
 .dp-buy:focus-visible {
   color: #ffffff;

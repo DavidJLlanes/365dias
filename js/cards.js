@@ -308,19 +308,19 @@ export async function openStage({ year, day, src, title, content, className = ''
   opening = true;
   const quiet = plain || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dialog = document.createElement('dialog');
-  dialog.className = 'share ' + className + (plain ? ' is-plain' : '');
-  dialog.setAttribute('aria-labelledby', 'share-title');
+  dialog.className = 'lamina ' + className + (plain ? ' is-plain' : '');
+  dialog.setAttribute('aria-labelledby', 'lamina-title');
   dialog.innerHTML = `
-    <div class="share-bg"></div>
-    <div class="share-scroll"><div class="share-body">
-      <div class="share-stage"><canvas data-print></canvas></div>
-      <div class="share-text"><p class="share-eyebrow"></p><h2 id="share-title" tabindex="-1" autofocus></h2>${content}</div>
+    <div class="lamina-bg"></div>
+    <div class="lamina-scroll"><div class="lamina-body">
+      <div class="lamina-stage"><canvas data-print></canvas></div>
+      <div class="lamina-text"><p class="lamina-eyebrow"></p><h2 id="lamina-title" tabindex="-1" autofocus></h2>${content}</div>
     </div></div>
-    <button class="share-close" type="button" aria-label="Cerrar"><span></span><span></span></button>`;
+    <button class="lamina-close" type="button" aria-label="Cerrar"><span></span><span></span></button>`;
   const print = dialog.querySelector('[data-print]');
   dialog.querySelector('h2').textContent = title;
-  dialog.querySelector('.share-eyebrow').textContent = 'Día ' + day + ' · ' + cardCaption(year, day).split('   ')[0].toLowerCase();
-  dialog.querySelector('.share-stage').hidden = !src;
+  dialog.querySelector('.lamina-eyebrow').textContent = 'Día ' + day + ' · ' + cardCaption(year, day).split('   ')[0].toLowerCase();
+  dialog.querySelector('.lamina-stage').hidden = !src;
   dialog.classList.toggle('is-link', !src);
 
   // El cuadro se prepara antes de abrir (con un tope) para que salga ya entero de la pared
@@ -395,7 +395,7 @@ export async function openStage({ year, day, src, title, content, className = ''
       setTimeout(() => dialog.close(), quiet ? 0 : 160);
     }, quiet ? 0 : RETURN_MS);
   };
-  dialog.querySelector('.share-close').onclick = close;
+  dialog.querySelector('.lamina-close').onclick = close;
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
   dialog.addEventListener('close', () => {
     if (!closing) cover?.(false);
@@ -409,18 +409,18 @@ export async function openStage({ year, day, src, title, content, className = ''
 
 export async function openCards({ year, day, src, link, onLink, wallRect, cover, plain }) {
   const stage = await openStage({ year, day, src, wallRect, cover, plain, title: 'Compártela', content: `
-        <div class="share-formats" role="group" aria-label="Formato de la imagen"></div>
-        <button data-download class="share-btn is-main" type="button">Descargar</button>
-        <button data-share class="share-btn" type="button" hidden>Compartir imagen</button>
-        <div class="share-links">
+        <div class="lamina-formats" role="group" aria-label="Formato de la imagen"></div>
+        <button data-download class="lamina-btn is-main" type="button">Descargar</button>
+        <button data-share class="lamina-btn" type="button" hidden>Compartir imagen</button>
+        <div class="lamina-links">
           <button data-link type="button">Compartir enlace</button>
           <button data-copy type="button">Copiar enlace</button>
         </div>
-        <p class="share-note" role="status"></p>` });
+        <p class="lamina-note" role="status"></p>` });
   if (!stage) return;
   const { dialog, print, show, sources, settled, quiet, isClosing } = stage;
   const find = selector => dialog.querySelector(selector);
-  const status = find('[role=status]'), tabs = find('.share-formats');
+  const status = find('[role=status]'), tabs = find('.lamina-formats');
   const download = find('[data-download]'), share = find('[data-share]');
 
   find('[data-link]').hidden = !link || !onLink || !navigator.share;
@@ -435,7 +435,7 @@ export async function openCards({ year, day, src, link, onLink, wallRect, cover,
     return;
   }
   // El cuadro ya enmarcado sí se puede guardar desde su menú; los demás formatos se pintan encima
-  find('.share-stage').classList.add('card-proof');
+  find('.lamina-stage').classList.add('card-proof');
   const wall = document.createElement('canvas');
   wall.dataset.wall = '';
   print.after(wall);

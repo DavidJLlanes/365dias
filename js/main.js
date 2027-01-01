@@ -2,7 +2,7 @@ import { initTour } from './tour.js?v=47';
 import { AudioEngine } from './audio.js?v=42';
 import { PhotoCatalog } from './catalog.js?v=47';
 import { Gallery2D } from './gallery2d.js?v=55';
-import { GalleryUI } from './ui.js?v=48';
+import { GalleryUI } from './ui.js?v=49';
 import { CalendarView } from './calendar.js?v=42';
 import { PhotoViewer } from './viewer.js?v=46';
 import { initCustomCursor } from './cursor.js?v=42';
@@ -362,7 +362,7 @@ async function bootstrap() {
   document.getElementById('startup-archive')?.remove();
   sendHit({ y: year });
   // Las herramientas de visita no bloquean la entrada a la sala.
-  if (document.getElementById('visit-open')) import('./visits.js?v=57').then(({ initVisits }) => {
+  if (document.getElementById('visit-open')) import('./visits.js?v=58').then(({ initVisits }) => {
     visits = initVisits({
       year, catalog: textureManager, current: () => gallery.activeDay, linkShare: shareLink,
       // Compartir saca la foto de su cuadro; tapada del todo, la sala deja de dibujarse
