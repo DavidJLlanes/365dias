@@ -33,7 +33,7 @@ for (const [width,height] of [[4200,1600],[1200,3000],[999,999],[1000,1430]]) {
  const frame=frameLayout({width,height}), p=frame.photo;
  assert(p.x>0&&p.y>0&&p.x+p.w<frame.width&&p.y+p.h<frame.height);
  assert(Math.abs(p.w/p.h-width/height)<0.02);
- for (const h of [1920,1350,1080]) {
+ for (const h of [1920,1440,1080]) {
   const w=wallLayout(frame,h);
   assert(w.x>=0&&w.y>=0&&w.x+w.w<=1080&&w.y+w.h<=h);
   assert(Math.abs(w.w/w.h-frame.width/frame.height)<0.02);
