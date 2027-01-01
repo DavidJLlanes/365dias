@@ -1,4 +1,4 @@
-import { fullFrameSize, freeDownload, saveFile, openStage } from './cards.js?v=56';
+import { fullFrameSize, freeDownload, saveFile, openStage } from './cards.js?v=57';
 
 /** Días a la venta. Sin número de WhatsApp en el panel, la lista llega vacía y no se enseña nada. */
 export async function loadSale(year) {
@@ -28,14 +28,16 @@ export async function openSale({ year, day, crop, wallRect, cover }) {
   const status = find('[role=status]'), free = find('[data-free]'), order = find('a.share-btn');
   order.href = '/api/venta/' + year + '/' + day + '/whatsapp';
 
+  let ready = null;
   let busy = false; // sin «disabled»: el foco debe seguir en el diálogo para que Escape no llegue a la sala
   free.onclick = async () => {
     if (busy) return;
     busy = true;
     status.textContent = 'Enmarcando…';
     try {
-      saveFile(await freeDownload({ src: crop, year, day }));
+      ready ||= await freeDownload({ src: crop, year, day });
       status.textContent = '';
+      if (!await saveFile(ready)) status.textContent = 'Imagen lista. Toca Descargar otra vez.';
     } catch { status.textContent = 'No se pudo preparar la imagen. Prueba de nuevo.'; }
     busy = false;
   };
