@@ -26,6 +26,7 @@ export class GalleryUI {
 
     this.dayDigitsEl = document.getElementById('day-digits');
     this.counterDateWhisper = document.getElementById('counter-date-whisper');
+    this.navFirstDayBtn = document.getElementById('nav-first-day');
     this.navPrevMonthBtn = document.getElementById('nav-prev-month');
     this.navPrevDayBtn = document.getElementById('nav-prev-day');
     this.navNextDayBtn = document.getElementById('nav-next-day');
@@ -316,6 +317,11 @@ export class GalleryUI {
       this.callbacks.onTopDownClose?.();
     });
 
+    this.navFirstDayBtn?.addEventListener('click', () => {
+      this.audio.playEffect('click');
+      this.callbacks.onFirstDay?.();
+    });
+
     this.navPrevMonthBtn?.addEventListener('click', () => {
       this.audio.playEffect('click');
       this.callbacks.onStepMonth?.(-1);
@@ -449,7 +455,7 @@ export class GalleryUI {
 
   setRoomView(active) {
     document.body.classList.toggle('room-view', active);
-    this.roomBtn?.setAttribute('aria-label', active ? 'Volver frente al cuadro' : 'Ver toda la sala');
+    this.roomBtn?.setAttribute('aria-label', active ? 'Volver al día de hoy' : 'Ver toda la sala');
   }
 
   triggerMinimapPulse() {
