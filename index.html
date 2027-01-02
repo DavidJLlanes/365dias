@@ -2,7 +2,8 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <script src="/js/no-zoom.js?v=1"></script>
   <!--SEO:START-->
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <title>365Fotos.es — Una foto cada día</title>
@@ -87,7 +88,7 @@
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2266x1488.png" />
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/cormorant-garamond-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/css/styles.css?v=62" />
+  <link rel="stylesheet" href="/css/styles.css?v=63" />
   <link rel="stylesheet" href="/css/calendar.css?v=42" />
   <link rel="stylesheet" href="/css/viewer.css?v=46" />
   <link rel="stylesheet" href="/css/premium.css?v=43" />
@@ -371,7 +372,9 @@
     </button>
 
     <div class="counter-readout">
-      <div id="day-digits" class="day-digits">1</div>
+      <button id="day-open" class="day-open" type="button" aria-label="Abrir la foto del día 1">
+        <span id="day-digits" class="day-digits" aria-hidden="true">1</span>
+      </button>
       <span class="counter-slash" aria-hidden="true"></span>
       <span class="counter-total">365</span>
     </div>
@@ -543,6 +546,6 @@
   </div>
 
   <script type="module" src="/js/countdown.js?v=1"></script>
-  <script type="module" src="/js/main.js?v=62"></script>
+  <script type="module" src="/js/main.js?v=63"></script>
 </body>
 </html>

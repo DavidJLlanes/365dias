@@ -1880,7 +1880,8 @@ async function serveArchive(res, year) {
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <script src="/js/no-zoom.js?v=1"></script>
   <meta name="theme-color" content="#000000" />
   <title>Archivo ${year} — ${SITE_NAME}</title>
   <meta name="description" content="Todas las fotos de ${year} en ${SITE_NAME}, día a día." />

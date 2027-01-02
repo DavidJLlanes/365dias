@@ -131,6 +131,7 @@ export class Gallery2D {
     this.callbacks.onDetailClose();
   }
   stepDetail(delta) { this.show(this.adjacent(delta), this.mode === 'detail', true); }
+  openActiveDay() { if (this.mode === 'gallery') this.openDetail(this.activeDay); }
   goToDay(day) { if (this.mode !== 'intro') this.show(day, this.mode === 'detail', true); }
   stepByDays(delta) { this.show(stepDayByDays(this.activeDay, delta), this.mode === 'detail', true); }
   stepByMonths(delta) { this.show(stepDayByMonths(this.activeDay, delta), this.mode === 'detail', true); }
