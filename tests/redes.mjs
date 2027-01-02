@@ -182,6 +182,16 @@ try {
   assert.equal(status.tests[0].status, 'enviada');
   assert.equal(JSON.stringify(status.items), before);
 
+  // Una foto que ya salió como prueba no se publica a ciegas ni la repite la automática
+  await assert.rejects(redes.publishNow(2027, 20, ['ig']), /ya salió como prueba en Instagram/);
+  assert.equal((await redes.getStatus()).items.filter((i) => i.day === 20 && i.network === 'ig').length, 0);
+  const sent = posts().length;
+  put(20, { moment: Date.now() + 5, daysAgo: 0 });
+  await redes.tick();
+  assert.equal(posts().length, sent, 'la automática no repite lo probado');
+  assert.equal((await redes.getStatus()).items.filter((i) => i.day === 20 && i.network === 'ig').length, 0);
+  put(20, { moment: Date.now() - 86400000 * 3, daysAgo: 3 });
+
   // Buffer rechaza la foto: error claro y sin reintento automático
   mode = 'rechazo';
   put(30, { moment: Date.now() + 5 });
@@ -237,6 +247,33 @@ try {
   assert.equal(redes.resolveLink('inventado'), null);
 
   // Desconectar borra la clave y apaga la automática
+  // Sin confirmación de Buffer pasado mucho tiempo: «sin confirmar», nunca «publicada»
+  {
+    const keepDue = sentDueAt;
+    sentDueAt = Date.now() - 4 * 3600 * 1000;
+    verdict = 'nada';
+    put(40, { moment: Date.now() - 86400000 * 3, daysAgo: 3 });
+    await redes.publishNow(2027, 40, ['threads']);
+    await redes.tick();
+    await redes.tick();
+    let it = (await redes.getStatus()).items.find((i) => i.day === 40);
+    assert.equal(it.status, 'sin confirmar');
+    assert.match(it.note, /antes de reintentar/);
+    assert.ok((await redes.getStatus()).warnings.some((w) => w.includes('día 40')));
+    verdict = 'sent';
+    await redes.tick();
+    it = (await redes.getStatus()).items.find((i) => i.day === 40);
+    assert.equal(it.status, 'publicada', 'si Buffer lo confirma más tarde, pasa a publicada');
+    sentDueAt = keepDue;
+    // Confirmando, lo probado sí se puede publicar
+    put(41, { moment: Date.now() - 86400000 * 3, daysAgo: 3 });
+    await redes.startTest(2027, 41, ['ig']);
+    for (let i = 0; i < 80 && (await redes.getStatus()).tests[0].status !== 'enviada'; i++) await new Promise((r) => setTimeout(r, 50));
+    await assert.rejects(redes.publishNow(2027, 41, ['ig']), /ya salió como prueba/);
+    await redes.publishNow(2027, 41, ['ig'], { confirmTest: true });
+    assert.ok((await redes.getStatus()).items.some((i) => i.day === 41 && i.network === 'ig'));
+  }
+
   await redes.removeAccount();
   status = await redes.getStatus();
   assert.equal(status.connected, false);

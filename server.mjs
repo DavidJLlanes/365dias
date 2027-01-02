@@ -2311,7 +2311,7 @@ async function handleRedesAdmin(req, res, pathname, method, reqUrl) {
       if (!isKnownYear(year) || !isValidDay(year, day)) return sendJson(res, 400, { error: 'Día no válido.' }), true;
       const networks = Array.isArray(data.networks) ? data.networks.map(String) : [];
       if (pathname.endsWith('/prueba')) await redes.startTest(year, day, networks);
-      else await redes.publishNow(year, day, networks);
+      else await redes.publishNow(year, day, networks, { confirmTest: data.confirmTest === true });
       sendJson(res, 202, await redes.getStatus());
     } else if (pathname === '/api/admin/redes/prueba' && method === 'DELETE') {
       await redes.forgetTest(String(reqUrl.searchParams.get('id') || ''));
