@@ -781,6 +781,8 @@ select {
   box-shadow: 0 14px 35px rgba(0, 0, 0, 0.55);
   font-size: 13px;
   font-weight: 500;
+  max-width: calc(100vw - 32px);
+  overflow-wrap: anywhere;
 }
 
 .toast.is-ok {
@@ -1119,8 +1121,13 @@ select {
 }
 .redes-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 40px;
+}
+.redes-section,
+.redes-block {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .redes-block {
   display: flex;

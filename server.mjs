@@ -1557,7 +1557,7 @@ function handleApiBackup(res) {
   const parts = ['images'];
   if (fs.existsSync(DATA_DIR)) parts.push('data');
   const stamp = todayIso();
-  const tar = spawn('tar', ['-czf', '-', '--exclude=*.tmp', '--exclude=data/avisos.json', '--exclude=*-venta.jpg', '-C', ROOT_DIR, ...parts], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const tar = spawn('tar', ['-czf', '-', '--exclude=*.tmp', '--exclude=data/avisos.json', '--exclude=data/.secretos', '--exclude=*-venta.jpg', '-C', ROOT_DIR, ...parts], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   tar.stderr.on('data', (chunk) => {
     if (stderr.length < 2000) stderr += chunk;
