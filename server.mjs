@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { setPhotoDate } from './js/exif-date.js';
 import { createAutoBackup } from './backup.mjs';
+import { createRedes, RedesError } from './redes.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2222,6 +2223,96 @@ async function sendPush() {
   });
 }
 
+/* --------------------------------------------------------------------------
+   Redes (Instagram y Threads por Buffer): ver redes.mjs
+   -------------------------------------------------------------------------- */
+
+const redes = createRedes({
+  dataDir: DATA_DIR,
+  siteUrl: SITE_URL,
+  writeJsonAtomic,
+  readJsonFile,
+  listYears: async () => adminYears(),
+  listPublicDays: async (year) => (await getManifest(year)).manifest.availableDays,
+  // Sale el cuadro 3:4 que ya prepara el panel para la descarga (versión «descarga»)
+  getPhoto: async (year, day) => {
+    if (!isKnownYear(year) || !isValidDay(year, day)) return null;
+    const { manifest, full, pending, versions } = await getManifest(year);
+    if (!full.filesByDay[day]) return { exists: false };
+    const made = versions.descarga[day];
+    const t = todayParts();
+    return {
+      exists: true,
+      isPublic: !pending.has(day),
+      moment: manifest.publishedByDay?.[day] || full.timestampsByDay[day] || 0,
+      daysAgo: Math.round((Date.UTC(t.year, t.month - 1, t.day) - Date.UTC(year, 0, day)) / 86400000),
+      caption: full.captionsByDay[day] || '',
+      imagePath: photoFile(year, day, 'descarga'),
+      imageFresh: Boolean(made) && made.mtime >= (full.timestampsByDay[day] || 0) - 1000
+    };
+  }
+});
+
+function readJsonBody(body) {
+  try {
+    const data = JSON.parse(body.toString('utf8') || '{}');
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Rutas /api/admin/redes…: devuelve true si la ha atendido. */
+async function handleRedesAdmin(req, res, pathname, method, reqUrl) {
+  if (!pathname.startsWith('/api/admin/redes')) return false;
+  const bad = () => sendJson(res, 400, { error: 'Datos no válidos.' });
+  try {
+    if (pathname === '/api/admin/redes' && method === 'GET') {
+      sendJson(res, 200, await redes.getStatus());
+    } else if (pathname === '/api/admin/redes/ajustes' && method === 'PUT') {
+      const data = readJsonBody(await readRequestBody(req, 8 * 1024));
+      if (!data) return bad(), true;
+      await redes.updateSettings(data);
+      sendJson(res, 200, await redes.getStatus());
+    } else if (pathname === '/api/admin/redes/cuenta' && method === 'POST') {
+      const data = readJsonBody(await readRequestBody(req, 2 * 1024));
+      if (!data) return bad(), true;
+      await redes.setAccount(String(data.apiKey || ''));
+      sendJson(res, 200, await redes.getStatus());
+    } else if (pathname === '/api/admin/redes/cuenta' && method === 'DELETE') {
+      await redes.removeAccount();
+      sendJson(res, 200, await redes.getStatus());
+    } else if ((pathname === '/api/admin/redes/prueba' || pathname === '/api/admin/redes/publicar') && method === 'POST') {
+      const data = readJsonBody(await readRequestBody(req, 1024));
+      if (!data) return bad(), true;
+      const year = Number.parseInt(data.year, 10), day = Number.parseInt(data.day, 10);
+      if (!isKnownYear(year) || !isValidDay(year, day)) return sendJson(res, 400, { error: 'Día no válido.' }), true;
+      const networks = Array.isArray(data.networks) ? data.networks.map(String) : [];
+      if (pathname.endsWith('/prueba')) await redes.startTest(year, day, networks);
+      else await redes.publishNow(year, day, networks);
+      sendJson(res, 202, await redes.getStatus());
+    } else if (pathname === '/api/admin/redes/prueba' && method === 'DELETE') {
+      await redes.forgetTest(String(reqUrl.searchParams.get('id') || ''));
+      sendJson(res, 200, await redes.getStatus());
+    } else if (pathname === '/api/admin/redes/reintentar' && method === 'POST') {
+      const data = readJsonBody(await readRequestBody(req, 1024));
+      if (!data) return bad(), true;
+      await redes.retry(Number.parseInt(data.year, 10), Number.parseInt(data.day, 10), String(data.network || ''));
+      sendJson(res, 200, await redes.getStatus());
+    } else {
+      sendJson(res, 405, { error: 'Método no permitido' });
+    }
+  } catch (err) {
+    if (err?.statusCode) throw err;
+    if (err instanceof RedesError) sendJson(res, 400, { error: err.message });
+    else {
+      console.error('[redes]', err?.message);
+      sendJson(res, 500, { error: 'Error interno en redes.' });
+    }
+  }
+  return true;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     await refreshCspInline();
@@ -2327,6 +2418,8 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      if (await handleRedesAdmin(req, res, pathname, method, reqUrl)) return;
+
       if (pathname === '/api/admin/reflexion' && method === 'PUT') {
         const raw = await readRequestBody(req, 8192);
         let text;
@@ -2430,6 +2523,15 @@ const server = http.createServer(async (req, res) => {
         }
       }
       sendJson(res, 405, { error: 'Método no permitido' });
+      return;
+    }
+
+    // Imagen para Buffer: enlace temporal (30 min) con un código largo que solo existe mientras se envía
+    const redesImg = pathname.match(/^\/api\/redes\/img\/([A-Za-z0-9_-]{20,64})\.jpg$/);
+    if (redesImg && (method === 'GET' || method === 'HEAD')) {
+      const file = redes.resolveLink(redesImg[1]);
+      if (!file) return notFound(res);
+      await serveStaticFile(res, file, method, false, 'private, no-store');
       return;
     }
 
@@ -2693,6 +2795,9 @@ const shutdown = () => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+// Redes: la cola corre aparte; si falla, la web no se entera
+redes.start();
 
 server.listen(PORT, HOST, () => {
   console.log(`Servidor ${SITE_NAME} activo en http://${HOST}:${PORT}`);

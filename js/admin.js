@@ -1,5 +1,6 @@
 import { openCards, picture, framedDownload, saveFile, savesWithSheet } from './cards.js?v=60';
 import { framedOriginal } from './sale-photo.js?v=9';
+import { RedesPanel } from './admin-redes.js?v=1';
 import { matchCrop } from './crop-match.js?v=1';
 import { GALLERY_CONFIG, BASE_YEAR, formatDayInfo, setGalleryYear, stepDayByDays } from '/js/config.js?v=42';
 import { isImageFile, decodeImageFile, canvasToWebp } from '/js/image-codec.js?v=2';
@@ -557,6 +558,7 @@ class AdminApp {
       this.renderYearSelect();
 
       this.photos = data.photos || [];
+      this.redes?.onPhotos();
       if (this.endingYear !== this.year || this.endingSave.disabled) {
         this.endingYear = this.year;
         this.ending.value = data.reflection || '';
@@ -1781,4 +1783,5 @@ class AdminApp {
   }
 }
 
-new AdminApp();
+const app = new AdminApp();
+app.redes = new RedesPanel(app);

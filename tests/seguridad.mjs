@@ -12,7 +12,7 @@ const port = 8123;
 const web = path.join(dir, 'web');
 const backup = path.join(dir, 'copias');
 await fs.mkdir(web);
-for (const name of ['server.mjs', 'backup.mjs', 'package.json', 'index.html', 'admin.html', 'admin-login.html', 'offline.html', 'js']) {
+for (const name of ['server.mjs', 'backup.mjs', 'redes.mjs', 'package.json', 'index.html', 'admin.html', 'admin-login.html', 'offline.html', 'js']) {
   await fs.cp(path.join(root, name), path.join(web, name), { recursive: true });
 }
 // Carpetas anteriores con permisos abiertos
