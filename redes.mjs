@@ -220,8 +220,16 @@ export function createRedes(opts) {
       }
     }
     if (!found) throw new RedesError('La clave es válida, pero en Buffer no hay ninguna cuenta de Instagram ni de Threads conectada.');
+    const previous = secrets;
     secrets = { apiKey, ...found, savedAt: Date.now() };
-    await saveSecrets();
+    try {
+      await saveSecrets();
+    } catch (err) {
+      // Si no queda guardada en disco no puede parecer conectada: se perdería en el siguiente reinicio
+      secrets = previous;
+      console.warn(`[redes] No se pudo guardar la clave en ${SECRETS_PATH}: ${err.code || err.message}`);
+      throw new RedesError(`La clave es válida, pero el servidor no puede guardarla en ${SECRETS_PATH} (${err.code || 'error'}). Indica otra ruta con BUFFER_SECRETS_FILE.`);
+    }
     return secrets;
   }
 
