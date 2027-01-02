@@ -725,13 +725,31 @@ export class Gallery3D {
   get viewFov() { return this.roomView ? this.roomFov : this.baseFov; }
 
   /** Entra o sale de la sala completa: la cámara se retira del muro y el dedo gira la mirada. */
-  toggleRoomView() {
+  toggleRoomView(returnDay = this.activeDay) {
     if (this.mode !== 'gallery' || this.isFlightControlled || this.roomFlight) return;
     const active = !this.roomView;
     if (active && !ROOM_MEDIA.matches) return;
     this.setRoomState(active);
-    this.focusDayOnWall(this.activeDay, true, 1.7, true);
+    this.focusDayOnWall(active ? this.activeDay : returnDay, true, 1.7, true);
     this.roomFlight = this.isTransitioning;
+  }
+
+  /** Salto directo a un día, esté donde esté: de un lado a otro se cruza la sala en línea recta. */
+  goToDay(day) {
+    if (this.mode === 'intro' || this.isFlightControlled) return;
+    if (this.mode === 'topdown') {
+      this.jumpToSelectedDay(day);
+      return;
+    }
+    this.callbacks.onUserMove?.();
+    if (this.mode === 'detail') {
+      if (day !== this.activeDay) this.openDetail(day);
+    } else {
+      this.focusDayOnWall(day, true, 1.3, true);
+      this.roomFlight = this.isTransitioning;
+      this.reportDayChange(day);
+    }
+    this.callbacks.onDayStep?.(day);
   }
 
   /** Cambia el estado sin mover la cámara (al salir a la portada, la vista cenital o el calendario). */

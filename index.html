@@ -87,7 +87,7 @@
   <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/icons/splash/splash-2266x1488.png" />
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/cormorant-garamond-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/css/styles.css?v=61" />
+  <link rel="stylesheet" href="/css/styles.css?v=62" />
   <link rel="stylesheet" href="/css/calendar.css?v=42" />
   <link rel="stylesheet" href="/css/viewer.css?v=46" />
   <link rel="stylesheet" href="/css/premium.css?v=43" />
@@ -348,6 +348,15 @@
   <nav id="day-counter" aria-label="Navegación rápida por día y mes" aria-live="polite">
     <div id="counter-date-whisper" class="counter-date-whisper" aria-hidden="true">1 ene</div>
 
+    <!-- El año como en la brújula: un aro con el 1 de enero arriba -->
+    <button id="nav-first-day" class="counter-nav-btn is-first" type="button" aria-label="Ir al 1 de enero" title="1 de enero">
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+        <path class="first-ring" d="M12.9 3.6A7.2 7.2 0 1 1 7.1 3.6" />
+        <circle class="first-dot" cx="10" cy="2.9" r="1.25" />
+        <path class="first-one" d="M8.5 8.4L10.3 7.2V13.4" />
+      </svg>
+    </button>
+
     <button id="nav-prev-month" class="counter-nav-btn is-double is-prev" type="button" aria-label="Mes anterior" title="Mes anterior">
       <svg viewBox="0 0 18 16" width="14" height="13" aria-hidden="true">
         <polyline class="chev-outer" points="9.5,2.5 4,8 9.5,13.5" />
@@ -534,6 +543,6 @@
   </div>
 
   <script type="module" src="/js/countdown.js?v=1"></script>
-  <script type="module" src="/js/main.js?v=61"></script>
+  <script type="module" src="/js/main.js?v=62"></script>
 </body>
 </html>

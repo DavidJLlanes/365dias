@@ -497,6 +497,37 @@ body.hud-visible #day-counter {
     opacity 0.3s ease;
 }
 
+/* 1 de enero: el aro del año; al pasar por encima da una vuelta hasta su comienzo */
+.counter-nav-btn.is-first {
+  width: 32px;
+  margin-right: 4px;
+}
+
+.is-first path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.is-first .first-dot {
+  fill: currentColor;
+}
+
+.is-first .first-ring {
+  opacity: 0.72;
+  transform-origin: 10px 10px;
+  transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+}
+
+@media (hover: hover) {
+  .is-first:hover .first-ring {
+    opacity: 1;
+    transform: rotate(-360deg);
+  }
+}
+
 .counter-nav-btn .chev-outer {
   opacity: 0.86;
 }
@@ -1298,6 +1329,11 @@ body.hud-visible #audio-toggle {
 
   .counter-nav-btn.is-double {
     width: 27px;
+  }
+
+  .counter-nav-btn.is-first {
+    width: 30px;
+    margin-right: 2px;
   }
 
   .counter-readout {
