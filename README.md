@@ -65,7 +65,7 @@ data/fotos/2027/01-enero/
 - **Automática, desactivada por defecto.** Al activarla solo se publican las fotos que se hagan públicas a partir de ese momento y que sean de hoy o de ayer. Nunca fotos antiguas ni programadas.
 - **Una foto:** «Probar publicación en redes» envía de verdad una foto ya pública, en dos clics, sin anotarla. «Publicar» la envía y la anota.
 - **Sin duplicados:** el estado por foto y red (pendiente, enviada a Buffer, publicada, error) está en `data/redes.json`. Si falla la preparación (imagen, límite de Buffer) reintenta a los 5 min, 15 min, 1 h y 3 h. Un corte al crear la publicación no se reintenta solo, porque Buffer no lo impide duplicar: queda en error con «Reintentar».
-- **Clave:** se pega en el panel y se guarda en `~/.365fotos/buffer.json` (permisos 600, fuera del repositorio y de la web; otra ruta con `BUFFER_SECRETS_FILE`, o la variable `BUFFER_API_KEY`). No vuelve al navegador ni va al log.
+- **Clave:** se pega en el panel y se guarda en `.secretos/buffer.json`, junto a `data/` (permisos 600; fuera del repositorio, de la web y de las copias de seguridad; otra ruta con `BUFFER_SECRETS_FILE`, o la variable `BUFFER_API_KEY`). No vuelve al navegador ni va al log.
 - **Pie:** por defecto solo la fecha («2 de enero de 2027»). Plantilla editable con `{dia}`, `{fecha}`, `{texto}` y `{url}`; se puede desactivar.
 - Un fallo de Buffer nunca afecta a la web. Prueba: `node tests/redes.mjs`.
 
