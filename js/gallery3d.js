@@ -24,9 +24,6 @@ function shortestAngleDiff(from, to) {
   return diff;
 }
 
-/** La sala completa solo se ofrece en móviles en vertical (igual que su icono en styles.css). */
-const ROOM_MEDIA = matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 640px)');
-
 export class Gallery3D {
   constructor(container, textureManager, callbacks, { canvas, context, lite, initialDay, onFailure }) {
     this.lite = lite;
@@ -59,11 +56,9 @@ export class Gallery3D {
     this.baseFov = 48;
     this.detailFov = 44.5;
     this.targetFov = this.baseFov;
-    // Sala completa (móvil en vertical): más ángulo y cámara retirada del muro
+    // Sala completa: más ángulo y cámara retirada del muro (getRoomFraming)
     this.roomView = false;
     this.roomFlight = false;
-    this.roomFov = 66;
-    this.roomDistance = 31;
     this.roomRatio = Math.min(window.devicePixelRatio || 1, 2);
     this.pinch = new Map();
 
@@ -722,13 +717,19 @@ export class Gallery3D {
   }
 
   /** Ángulo de la cámara en la sala: el normal o el de la sala completa. */
-  get viewFov() { return this.roomView ? this.roomFov : this.baseFov; }
+  get viewFov() { return this.roomView ? this.getRoomFraming().fov : this.baseFov; }
+
+  /** Encuadre de la sala completa: en apaisado basta menos ángulo vertical, pero desde más atrás. */
+  getRoomFraming() {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const wide = THREE.MathUtils.smoothstep(aspect, 0.6, 1.5);
+    return { fov: THREE.MathUtils.lerp(66, 52, wide), distance: THREE.MathUtils.lerp(31, 40, wide) };
+  }
 
   /** Entra o sale de la sala completa: la cámara se retira del muro y el dedo gira la mirada. */
   toggleRoomView(returnDay = this.activeDay) {
     if (this.mode !== 'gallery' || this.isFlightControlled || this.roomFlight) return;
     const active = !this.roomView;
-    if (active && !ROOM_MEDIA.matches) return;
     this.setRoomState(active);
     this.focusDayOnWall(active ? this.activeDay : returnDay, true, 1.7, true);
     this.roomFlight = this.isTransitioning;
@@ -772,7 +773,12 @@ export class Gallery3D {
     this.camera.updateProjectionMatrix();
     this.sampleFrames = this.sampleSeconds = 0;
     this.roomStep = null;
-    this.setPixelRatio(active ? this.roomRatio : this.maxRatio);
+    // Un equipo que ya había bajado la nitidez en la sala normal la conserva al entrar y al volver
+    if (active) {
+      this.wallRatio = this.renderer.getPixelRatio();
+      if (!this.lite) this.roomRatio = Math.min(this.roomRatio, this.wallRatio);
+    }
+    this.setPixelRatio(active ? this.roomRatio : this.wallRatio);
     this.callbacks.onRoomChange?.(active);
   }
 
@@ -814,7 +820,7 @@ export class Gallery3D {
     const total = GALLERY_CONFIG.totalDays;
     const clamped = ((dayIndex - 1) % total + total) % total + 1;
     const theta = ((clamped - 1) / total) * TWO_PI;
-    const r = GALLERY_CONFIG.ringRadius - (this.roomView ? this.roomDistance : this.getResponsiveWallDistance());
+    const r = GALLERY_CONFIG.ringRadius - (this.roomView ? this.getRoomFraming().distance : this.getResponsiveWallDistance());
     const destYaw = -theta;
 
     this.activeDay = clamped;
@@ -1137,11 +1143,6 @@ export class Gallery3D {
       if (this.bokehUniforms) {
         this.bokehUniforms.uPixelRatio.value = this.renderer.getPixelRatio();
       }
-      // Al girar el móvil la sala ya se ve ancha: se vuelve a la vista normal
-      if (this.roomView && !ROOM_MEDIA.matches) {
-        this.setRoomState(false);
-        if (this.mode === 'gallery') this.focusDayOnWall(this.activeDay, false);
-      }
       if (this.mode === 'topdown' && !this.isTransitioning) {
         const fitHeight = this.getTopDownFitHeight();
         this.camPos.y = fitHeight;
@@ -1168,6 +1169,7 @@ export class Gallery3D {
       }
 
       if (this.mode === 'gallery') {
+        if (this.roomFlight) return;
         if (this.isTransitioning) this.killActiveTween();
         this.keys.add(code);
         this.callbacks.onUserMove?.();
@@ -1186,8 +1188,13 @@ export class Gallery3D {
     this.onWheel = (e) => {
       if (this.mode !== 'gallery') return;
       e.preventDefault();
+      if (this.roomFlight) return;
       if (this.isTransitioning) this.killActiveTween();
       this.callbacks.onUserMove?.();
+      if (this.roomView) {
+        this.wheelInRoom(e);
+        return;
+      }
 
       const R = GALLERY_CONFIG.ringRadius;
       const r = Math.hypot(this.targetCamPos.x, this.targetCamPos.z);
@@ -1332,7 +1339,20 @@ export class Gallery3D {
     window.addEventListener('pointercancel', this.onPointerUp);
   }
 
-  /** Sala completa: un dedo gira la mirada pegada a él; dos acercan o alejan, como la rueda. */
+  /** Rueda o trackpad en la sala completa: a los lados gira; arriba, abajo o pellizco, avanza o retrocede. */
+  wheelInRoom(e) {
+    const unit = e.deltaMode === 1 ? 33 : 1;
+    if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      this.targetYaw -= e.deltaX * unit * 0.0016;
+      return;
+    }
+    // El pellizco del trackpad llega como rueda con Ctrl y el signo cambiado
+    const step = e.ctrlKey ? -e.deltaY * 0.5 : THREE.MathUtils.clamp(e.deltaY * unit * 0.14, -20, 20);
+    this.tempForward.set(-Math.sin(this.targetYaw), 0, -Math.cos(this.targetYaw));
+    this.targetCamPos.addScaledVector(this.tempForward, step);
+  }
+
+  /** Sala completa: un dedo (o el ratón) gira la mirada pegada a él; dos acercan o alejan, como la rueda. */
   moveInRoom(e) {
     const last = this.pinch.get(e.pointerId);
     if (!last) return;
