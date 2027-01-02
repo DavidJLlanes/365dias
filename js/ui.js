@@ -462,7 +462,9 @@ export class GalleryUI {
 
   setRoomView(active) {
     document.body.classList.toggle('room-view', active);
-    this.roomBtn?.setAttribute('aria-label', active ? 'Volver al día de hoy' : 'Ver toda la sala');
+    const label = active ? 'Volver al día de hoy' : 'Ver toda la sala';
+    this.roomBtn?.setAttribute('aria-label', label);
+    this.roomBtn?.setAttribute('title', label);
   }
 
   triggerMinimapPulse() {

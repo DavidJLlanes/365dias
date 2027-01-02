@@ -2,7 +2,7 @@ import { initTour } from './tour.js?v=47';
 import { AudioEngine } from './audio.js?v=42';
 import { PhotoCatalog } from './catalog.js?v=47';
 import { Gallery2D } from './gallery2d.js?v=63';
-import { GalleryUI } from './ui.js?v=63';
+import { GalleryUI } from './ui.js?v=64';
 import { CalendarView } from './calendar.js?v=42';
 import { PhotoViewer } from './viewer.js?v=46';
 import { initCustomCursor } from './cursor.js?v=42';
@@ -58,7 +58,7 @@ async function graphics() {
     });
     if (!context || context.isContextLost()) return null;
     const modules = await Promise.race([
-      Promise.all([import('./gallery3d.js?v=63'), import('./textures.js?v=47')]),
+      Promise.all([import('./gallery3d.js?v=64'), import('./textures.js?v=47')]),
       new Promise(resolve => { timer = setTimeout(() => resolve(null), 6000); })
     ]);
     if (!modules || context.isContextLost()) return null;
