@@ -24,7 +24,7 @@ for (const name of ['server.mjs', 'backup.mjs', 'redes.mjs', 'package.json', 'in
 }
 const month = path.join(web, 'data/fotos/2027/01-enero');
 const photo = path.join(month, '01-01-2027-galeria.webp');
-const manifest = path.join(web, 'images/manifest.json');
+const manifest = path.join(web, 'data/manifest-2027.json');
 await fs.mkdir(month, { recursive: true });
 await fs.mkdir(path.join(web, 'images'));
 await fs.mkdir(backup);

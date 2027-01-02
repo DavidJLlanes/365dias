@@ -251,6 +251,13 @@ function isValidDay(year, day) {
 
 const manifests = new Map();
 
+/* La lista viva se guarda en data/, fuera de git: así ningún despliegue la pisa. El público la recibe
+   de la memoria en /images/manifest.json; el images/manifest.json del repositorio es un hueco vacío que
+   no se lee ni se escribe, y sigue versionado para que «git checkout -- images/manifest.json» no falle. */
+function manifestFile(year) {
+  return path.join(DATA_DIR, `manifest-${year}.json`);
+}
+
 /* Publicación programada: data/schedule.json guarda, por año y día, cuándo se publica cada foto (ms). */
 let schedule = null;
 
@@ -454,7 +461,9 @@ async function scanAndSyncManifestNow(year) {
 
   // Un día programado cuenta como nuevo desde que aparece en el manifest público.
   const before = manifests.get(year)?.manifest;
-  const previous = before || await readJsonFile(path.join(dir, 'manifest.json'), {});
+  // Sin lista guardada no se sabe qué es nuevo: cada foto conserva su hora programada o la de su archivo,
+  // y no se envían avisos ni cuenta como recién publicada en redes.
+  const previous = before || await readJsonFile(manifestFile(year), {});
   const published = manifest.availableDays.filter(d => !previous.filesByDay?.[d]);
   manifest.publishedByDay = {};
   for (const d of manifest.availableDays) {
@@ -464,7 +473,7 @@ async function scanAndSyncManifestNow(year) {
   if (manifest.availableDays.length === total) {
     manifest.reflection = (await readJsonFile(reflectionFile(year), {})).text || '';
   }
-  await writeJsonAtomic(path.join(dir, 'manifest.json'), manifest);
+  await writeJsonAtomic(manifestFile(year), manifest);
   const entry = { manifest, full, sizesByDay, pending, versions };
   manifests.set(year, entry);
   if (published.length && previous.filesByDay) queuePush();
@@ -2005,6 +2014,7 @@ async function isHiddenImage(relPath) {
   return pending.has(Number.parseInt(m[2], 10));
 }
 
+const MANIFEST_RE = /^images\/(?:(\d{4})\/)?manifest\.json$/i;
 const GALLERY_RE = /^images\/(?:(\d{4})\/)?(\d{4})(\.(?:webp|jpe?g|png))$/i;
 
 /** Archivo en disco de una dirección pública. La foto de la galería conserva su dirección, pero vive en data/fotos/. */
@@ -2678,6 +2688,13 @@ const server = http.createServer(async (req, res) => {
     const relPath = pathname.replace(/^\/+/, '');
     if (!isPublicPath(relPath) || (await isHiddenImage(relPath))) {
       notFound(res);
+      return;
+    }
+    const listMatch = relPath.match(MANIFEST_RE);
+    if (listMatch) {
+      const year = listMatch[1] ? Number(listMatch[1]) : BASE_YEAR;
+      if (!isKnownYear(year)) return notFound(res);
+      sendJson(res, 200, (await getManifest(year)).manifest);
       return;
     }
     if (PHOTO_RE.test(relPath)) res.setHeader('Vary', 'Sec-Fetch-Dest');
