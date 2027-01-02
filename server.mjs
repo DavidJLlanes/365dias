@@ -2244,7 +2244,8 @@ const redes = createRedes({
     return {
       exists: true,
       isPublic: !pending.has(day),
-      moment: manifest.publishedByDay?.[day] || full.timestampsByDay[day] || 0,
+      // Una foto de hoy que se sustituye tras activar la automática también cuenta como nueva (el día y la red se envían una sola vez)
+      moment: Math.max(manifest.publishedByDay?.[day] || 0, full.timestampsByDay[day] || 0),
       daysAgo: Math.round((Date.UTC(t.year, t.month - 1, t.day) - Date.UTC(year, 0, day)) / 86400000),
       caption: full.captionsByDay[day] || '',
       imagePath: photoFile(year, day, 'descarga'),
