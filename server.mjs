@@ -632,10 +632,20 @@ function collectInlineHashes(html, scripts, styles) {
   for (const m of clean.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) styles.add(sha256Source(m[1]));
 }
 
-async function refreshCspInline() {
-  const now = Date.now();
-  if (now - cspInline.checkedAt < 2000) return;
-  cspInline.checkedAt = now;
+let cspRefresh = null;
+
+/** Las visitas simultáneas esperan a la misma lectura: ninguna sale con la CSP a medias. */
+function refreshCspInline() {
+  if (cspRefresh) return cspRefresh;
+  if (Date.now() - cspInline.checkedAt < 2000) return Promise.resolve();
+  cspRefresh = readCspInline().finally(() => {
+    cspInline.checkedAt = Date.now();
+    cspRefresh = null;
+  });
+  return cspRefresh;
+}
+
+async function readCspInline() {
   const stats = await Promise.all(CSP_FILES.map((f) => fsp.stat(f).then((s) => s.mtimeMs).catch(() => 0)));
   const mtimes = stats.join('|');
   if (mtimes === cspInline.mtimes) return;
