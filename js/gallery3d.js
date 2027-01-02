@@ -24,6 +24,9 @@ function shortestAngleDiff(from, to) {
   return diff;
 }
 
+/** La sala completa solo se ofrece en móviles en vertical (igual que su icono en styles.css). */
+const ROOM_MEDIA = matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 640px)');
+
 export class Gallery3D {
   constructor(container, textureManager, callbacks, { canvas, context, lite, initialDay, onFailure }) {
     this.lite = lite;
@@ -56,6 +59,13 @@ export class Gallery3D {
     this.baseFov = 48;
     this.detailFov = 44.5;
     this.targetFov = this.baseFov;
+    // Sala completa (móvil en vertical): más ángulo y cámara retirada del muro
+    this.roomView = false;
+    this.roomFlight = false;
+    this.roomFov = 66;
+    this.roomDistance = 31;
+    this.roomRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.pinch = new Map();
 
     this.camera = new THREE.PerspectiveCamera(
       this.baseFov,
@@ -533,6 +543,7 @@ export class Gallery3D {
     }
     this.isTransitioning = false;
     this.isFlightControlled = false;
+    this.roomFlight = false;
     this.wallSlideVel = 0;
   }
 
@@ -547,6 +558,7 @@ export class Gallery3D {
     const sinT = Math.sin(theta);
     const cosT = Math.cos(theta);
     this.killActiveTween();
+    this.setRoomState(false);
     this.mode = 'gallery';
     this.isTransitioning = true;
     this.velYaw = 0;
@@ -611,6 +623,7 @@ export class Gallery3D {
 
   returnToIntro() {
     this.killActiveTween();
+    this.setRoomState(false);
     this.mode = 'intro';
     this.velYaw = 0;
     this.velPitch = 0;
@@ -685,6 +698,7 @@ export class Gallery3D {
       },
       onComplete: () => {
         this.isTransitioning = false;
+        this.roomFlight = false;
         this.activeCamTween = null;
       }
     });
@@ -707,16 +721,81 @@ export class Gallery3D {
     return Math.min(10.5, Math.max(GALLERY_CONFIG.detailViewDistance, fitHeight, frame.outerWidth / (0.76 * 2 * tanHalfV * aspect)));
   }
 
-  focusDayOnWall(dayIndex, animate = true, duration = 1.25) {
+  /** Ángulo de la cámara en la sala: el normal o el de la sala completa. */
+  get viewFov() { return this.roomView ? this.roomFov : this.baseFov; }
+
+  /** Entra o sale de la sala completa: la cámara se retira del muro y el dedo gira la mirada. */
+  toggleRoomView() {
+    if (this.mode !== 'gallery' || this.isFlightControlled || this.roomFlight) return;
+    const active = !this.roomView;
+    if (active && !ROOM_MEDIA.matches) return;
+    this.setRoomState(active);
+    this.focusDayOnWall(this.activeDay, true, 1.7, true);
+    this.roomFlight = this.isTransitioning;
+  }
+
+  /** Cambia el estado sin mover la cámara (al salir a la portada, la vista cenital o el calendario). */
+  setRoomState(active) {
+    if (this.roomView === active) return;
+    this.roomView = active;
+    this.pinch.clear();
+    this.velYaw = 0;
+    this.velPitch = 0;
+    // De lejos, el filete, el passe-partout y la foto distan milímetros: con el plano
+    // cercano más adelante hay precisión de profundidad de sobra y no parpadean
+    this.camera.near = active ? 1.5 : 0.1;
+    this.camera.updateProjectionMatrix();
+    this.sampleFrames = this.sampleSeconds = 0;
+    this.roomStep = null;
+    this.setPixelRatio(active ? this.roomRatio : this.maxRatio);
+    this.callbacks.onRoomChange?.(active);
+  }
+
+  /** Miniaturas para la sala completa: una por fotograma y nunca durante un vuelo ni un giro. */
+  loadRoomThumbs() {
+    cancelAnimationFrame(this.roomLoad);
+    const total = GALLERY_CONFIG.totalDays;
+    const gap = (day) => {
+      const d = Math.abs(day - this.activeDay);
+      return Math.min(d, total - d);
+    };
+    // Los marcadores vacíos lejanos no se distinguen: de ellos bastan los próximos
+    const queue = this.paintings
+      .filter((p) => p.level < 1 && (gap(p.dayIndex) <= 26 || this.textureManager.hasPhoto(p.dayIndex)))
+      .map((p) => p.dayIndex)
+      .sort((a, b) => gap(b) - gap(a));
+    const step = () => {
+      if (!this.roomView || this.destroyed || this.failed || !queue.length) return;
+      const busy = this.isTransitioning || this.isDragging || this.renderPaused || Math.abs(this.velYaw) > 0.05;
+      if (!busy) this.ensureDayLoaded(queue.pop(), 'thumb');
+      this.roomLoad = requestAnimationFrame(step);
+    };
+    step();
+  }
+
+  /** Día del cuadro al que se mira desde dentro de la sala. */
+  getGazeDay() {
+    const R = GALLERY_CONFIG.ringRadius;
+    const { x, z } = this.camPos;
+    const dx = -Math.sin(this.yaw);
+    const dz = -Math.cos(this.yaw);
+    const along = x * dx + z * dz;
+    const t = -along + Math.sqrt(Math.max(0, along * along + R * R - x * x - z * z));
+    const theta = normalizeAngle(Math.atan2(x + dx * t, -(z + dz * t)));
+    return Math.round((theta / TWO_PI) * GALLERY_CONFIG.totalDays) % GALLERY_CONFIG.totalDays + 1;
+  }
+
+  focusDayOnWall(dayIndex, animate = true, duration = 1.25, inRoom = this.roomView) {
     const total = GALLERY_CONFIG.totalDays;
     const clamped = ((dayIndex - 1) % total + total) % total + 1;
     const theta = ((clamped - 1) / total) * TWO_PI;
-    const r = GALLERY_CONFIG.ringRadius - this.getResponsiveWallDistance();
+    const r = GALLERY_CONFIG.ringRadius - (this.roomView ? this.roomDistance : this.getResponsiveWallDistance());
     const destYaw = -theta;
 
     this.activeDay = clamped;
-    this.targetFov = this.baseFov;
+    this.targetFov = this.viewFov;
     this.preloadNearDay(clamped, 12);
+    if (this.roomView) this.loadRoomThumbs();
 
     if (!animate) {
       this.killActiveTween();
@@ -727,18 +806,22 @@ export class Gallery3D {
       this.pitch = 0;
       this.targetPitch = 0;
       this.roll = 0;
-      this.camera.fov = this.baseFov;
+      this.camera.fov = this.viewFov;
       this.camera.updateProjectionMatrix();
       return;
     }
 
+    // De un lado a otro de la sala completa se cruza en línea recta y con más calma
+    const travel = Math.hypot(this.camPos.x - r * Math.sin(theta), this.camPos.z + r * Math.cos(theta));
+    const across = inRoom && travel > 40;
     this.animateAlongArc({
       targetR: r,
       targetTheta: theta,
       targetYaw: destYaw,
-      targetFov: this.baseFov,
-      duration,
-      ease: 'power3.inOut'
+      targetFov: this.viewFov,
+      duration: inRoom && this.reducedMotion.matches ? 0 : duration + (across ? Math.min(1.2, travel / 200) : 0),
+      ease: inRoom ? 'power2.inOut' : 'power3.inOut',
+      straight: across
     });
   }
 
@@ -837,6 +920,8 @@ export class Gallery3D {
   openTopDown() {
     if (this.mode === 'topdown') return;
     this.killActiveTween();
+    const fromRoom = this.roomView;
+    this.setRoomState(false);
 
     // Guardar posición y orientación exactas para regresar suavemente al pulsar X
     this.preTopDownState = {
@@ -845,6 +930,8 @@ export class Gallery3D {
       pitch: this.pitch,
       day: this.activeDay
     };
+    // Desde la sala completa se regresa frente al cuadro, no al centro de la sala
+    if (fromRoom) this.preTopDownState = null;
 
     this.mode = 'topdown';
     this.topDownDaySelected = false;
@@ -1025,6 +1112,11 @@ export class Gallery3D {
       if (this.bokehUniforms) {
         this.bokehUniforms.uPixelRatio.value = this.renderer.getPixelRatio();
       }
+      // Al girar el móvil la sala ya se ve ancha: se vuelve a la vista normal
+      if (this.roomView && !ROOM_MEDIA.matches) {
+        this.setRoomState(false);
+        if (this.mode === 'gallery') this.focusDayOnWall(this.activeDay, false);
+      }
       if (this.mode === 'topdown' && !this.isTransitioning) {
         const fitHeight = this.getTopDownFitHeight();
         this.camPos.y = fitHeight;
@@ -1094,7 +1186,16 @@ export class Gallery3D {
       this.isTouch = e.pointerType === 'touch';
       this.wallSlideVel = 0;
       this.isDragging = true;
-      this.pointerMoved = false;
+      // Un toque que solo despierta la interfaz puede girar la sala, pero no abre un cuadro
+      this.pointerMoved = Boolean(e.wokeInterface);
+      if (this.roomView) {
+        this.pinch.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        this.velYaw = this.velPitch = 0;
+        this.targetYaw = this.yaw;
+        this.targetPitch = this.pitch;
+        this.lastMoveAt = e.timeStamp;
+        if (this.pinch.size > 1) this.pointerMoved = true;
+      }
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
       this.lastPointerPos = { x: e.clientX, y: e.clientY };
     };
@@ -1119,6 +1220,10 @@ export class Gallery3D {
       }
 
       if (!this.isDragging || this.mode !== 'gallery') return;
+      if (this.roomView || this.roomFlight) {
+        this.moveInRoom(e);
+        return;
+      }
 
       const dx = e.clientX - this.lastPointerPos.x;
       const dy = e.clientY - this.lastPointerPos.y;
@@ -1150,8 +1255,13 @@ export class Gallery3D {
     };
 
     this.onPointerUp = (e) => {
+      this.pinch.delete(e?.pointerId);
       if (!this.isDragging) return;
+      // Queda otro dedo en la sala: sigue girando desde donde está
+      if (this.roomView && this.pinch.size) return;
       this.isDragging = false;
+      if (this.roomView && e.timeStamp - this.lastMoveAt > 70) this.velYaw = this.velPitch = 0;
+      if (e?.type === 'pointercancel') return;
 
       if (this.mode === 'detail' && e) {
         const dx = e.clientX - this.pointerDownPos.x;
@@ -1194,6 +1304,41 @@ export class Gallery3D {
     dom.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
+  }
+
+  /** Sala completa: un dedo gira la mirada pegada a él; dos acercan o alejan, como la rueda. */
+  moveInRoom(e) {
+    const last = this.pinch.get(e.pointerId);
+    if (!last) return;
+    const dx = e.clientX - last.x;
+    const dy = e.clientY - last.y;
+    if (this.pinch.size > 1) {
+      const spread = () => {
+        const [a, b] = [...this.pinch.values()];
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      };
+      const before = spread();
+      last.x = e.clientX;
+      last.y = e.clientY;
+      if (this.isTransitioning) return;
+      this.tempForward.set(-Math.sin(this.targetYaw), 0, -Math.cos(this.targetYaw));
+      this.targetCamPos.addScaledVector(this.tempForward, (spread() - before) * 0.22);
+      return;
+    }
+    last.x = e.clientX;
+    last.y = e.clientY;
+    if (Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 6) this.pointerMoved = true;
+    if (!this.pointerMoved || this.isTransitioning) return;
+    // Radianes por píxel del centro de la imagen: la pared sigue al dedo exactamente
+    const perPx = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / window.innerHeight;
+    const seconds = Math.max(0.004, (e.timeStamp - this.lastMoveAt) / 1000);
+    this.lastMoveAt = e.timeStamp;
+    this.targetYaw += dx * perPx;
+    this.targetPitch = Math.max(-0.35, Math.min(0.45, this.targetPitch + dy * perPx));
+    const blend = Math.min(1, seconds / 0.05);
+    this.velYaw += (THREE.MathUtils.clamp(dx * perPx / seconds, -4, 4) - this.velYaw) * blend;
+    this.velPitch += (THREE.MathUtils.clamp(dy * perPx / seconds, -2, 2) - this.velPitch) * blend;
   }
 
   /** Cámara cerca del muro: la rueda y el dedo desplazan a lo largo de la pared. */
@@ -1317,7 +1462,7 @@ export class Gallery3D {
   }
 
   clampInsideRing(vec) {
-    const maxR = GALLERY_CONFIG.ringRadius - 5.4;
+    const maxR = GALLERY_CONFIG.ringRadius - (this.roomView ? 22.5 : 5.4);
     const r = Math.hypot(vec.x, vec.z);
     if (r > maxR) {
       const scale = maxR / r;
@@ -1351,7 +1496,7 @@ export class Gallery3D {
     if (!this.isDragging && (Math.abs(this.velYaw) > 0.0005 || Math.abs(this.velPitch) > 0.0005)) {
       this.targetYaw += this.velYaw * dt;
       this.targetPitch = Math.max(-0.35, Math.min(0.45, this.targetPitch + this.velPitch * dt));
-      const damping = Math.exp(-7.5 * dt);
+      const damping = Math.exp((this.roomView ? -2.6 : -7.5) * dt);
       this.velYaw *= damping;
       this.velPitch *= damping;
     }
@@ -1371,19 +1516,20 @@ export class Gallery3D {
     this.camPos.lerp(this.targetCamPos, smooth);
 
     const yawDelta = this.targetYaw - this.yaw;
-    this.yaw += yawDelta * smooth;
-    this.pitch += (this.targetPitch - this.pitch) * smooth;
+    const turn = this.roomView ? 1 - Math.exp(-24 * dt) : smooth;
+    this.yaw += yawDelta * turn;
+    this.pitch += (this.targetPitch - this.pitch) * turn;
 
     // Respiración sutil de FOV y ligera inclinación cinematográfica según velocidad
     const speed = this.camPos.distanceTo(this.prevCamPos) / Math.max(0.001, dt);
     const speedNorm = THREE.MathUtils.clamp(speed / 35, 0, 1);
-    const desiredFov = this.baseFov + speedNorm * 2.1;
+    const desiredFov = this.viewFov + speedNorm * 2.1;
     if (Math.abs(this.camera.fov - desiredFov) > 0.01) {
       this.camera.fov += (desiredFov - this.camera.fov) * (1 - Math.exp(-6 * dt));
       this.camera.updateProjectionMatrix();
     }
 
-    const targetRoll = THREE.MathUtils.clamp(-yawDelta * 0.14, -0.014, 0.014);
+    const targetRoll = this.roomView ? 0 : THREE.MathUtils.clamp(-yawDelta * 0.14, -0.014, 0.014);
     this.roll += (targetRoll - this.roll) * (1 - Math.exp(-8 * dt));
   }
 
@@ -1479,7 +1625,10 @@ export class Gallery3D {
     const r = Math.hypot(this.camPos.x, this.camPos.z);
 
     let currentDay = this.activeDay;
-    if (this.mode === 'gallery') {
+    if (this.roomView && this.mode === 'gallery') {
+      // El contador acompaña a la mirada; en pleno vuelo ya marca el destino
+      if (!this.isTransitioning) this.activeDay = currentDay = this.getGazeDay();
+    } else if (this.mode === 'gallery' && !this.roomFlight) {
       const lookTheta = r > 18
         ? normalizeAngle(Math.atan2(this.camPos.x, -this.camPos.z))
         : normalizeAngle(-this.yaw);
@@ -1525,6 +1674,10 @@ export class Gallery3D {
 
   // Ajustes espaciados para evitar que la resolución oscile en cada transición.
   adaptResolution(dt) {
+    if (this.roomView) {
+      this.adaptRoomResolution(dt);
+      return;
+    }
     this.sampleSeconds += dt;
     this.sampleFrames++;
     if (this.sampleSeconds < 3) return;
@@ -1533,10 +1686,41 @@ export class Gallery3D {
     const current = this.renderer.getPixelRatio();
     const step = fps < 28 ? -0.25 : fps > 54 ? 0.125 : 0;
     const next = Math.min(this.maxRatio, Math.max(0.75, current + step));
-    if (current === next) return;
+    this.setPixelRatio(next);
+  }
+
+  /**
+   * En la sala completa manda la fluidez: si no llega a ~60 fps baja un escalón, y recuerda
+   * el resultado. No vuelve a subir, para que la nitidez no oscile mientras se gira, salvo que
+   * bajar no haya servido: entonces el límite es otro (ahorro de batería a 30 fps) y se recupera.
+   */
+  adaptRoomResolution(dt) {
+    if (this.isTransitioning || this.mode !== 'gallery') {
+      this.sampleSeconds = this.sampleFrames = 0;
+      return;
+    }
+    this.sampleSeconds += dt;
+    this.sampleFrames++;
+    if (this.sampleSeconds < 1.2) return;
+    const fps = this.sampleFrames / this.sampleSeconds;
+    this.sampleSeconds = this.sampleFrames = 0;
+    const before = this.roomStep;
+    this.roomStep = null;
+    if (before && fps < before.fps + 2) {
+      this.roomRatio = before.ratio;
+      this.roomRatioSettled = true;
+    } else if (fps < 54 && !this.roomRatioSettled && this.roomRatio > 0.75) {
+      this.roomStep = { fps, ratio: this.roomRatio };
+      this.roomRatio = Math.max(0.75, this.roomRatio - 0.25);
+    }
+    this.setPixelRatio(this.roomRatio);
+  }
+
+  setPixelRatio(next) {
+    if (this.renderer.getPixelRatio() === next) return;
     this.renderer.setPixelRatio(next);
     this.postfx?.setSize(window.innerWidth, window.innerHeight);
-    this.bokehUniforms.uPixelRatio.value = next;
+    if (this.bokehUniforms) this.bokehUniforms.uPixelRatio.value = next;
   }
 
   startLoop() {
@@ -1598,6 +1782,7 @@ export class Gallery3D {
     if (this.isFlightControlled && this.activeCamTween) {
       this.activeCamTween.progress(1);
     }
+    this.setRoomState(false);
     this.mode = 'gallery';
     this.topDownDaySelected = false;
     this.focusDayOnWall(dayIndex, false);
@@ -1618,6 +1803,8 @@ export class Gallery3D {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
+    cancelAnimationFrame(this.roomLoad);
     clearInterval(this.lightTimer);
     this.reflections?.map.dispose();
     this.dust?.geometry.dispose();

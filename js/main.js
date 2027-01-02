@@ -2,7 +2,7 @@ import { initTour } from './tour.js?v=47';
 import { AudioEngine } from './audio.js?v=42';
 import { PhotoCatalog } from './catalog.js?v=47';
 import { Gallery2D } from './gallery2d.js?v=55';
-import { GalleryUI } from './ui.js?v=49';
+import { GalleryUI } from './ui.js?v=61';
 import { CalendarView } from './calendar.js?v=42';
 import { PhotoViewer } from './viewer.js?v=46';
 import { initCustomCursor } from './cursor.js?v=42';
@@ -50,13 +50,15 @@ async function graphics() {
     if (params.get('modo') === '2d') return null;
     const lite = matchMedia('(pointer: coarse)').matches || navigator.deviceMemory <= 4 ||
       navigator.connection?.saveData || params.get('modo') === 'eco';
+    // Solo se renuncia al suavizado de bordes si el equipo va justo: en los móviles actuales cuesta muy poco
+    const weak = navigator.deviceMemory <= 4 || navigator.connection?.saveData || params.get('modo') === 'eco';
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('webgl2', {
-      antialias: !lite, powerPreference: lite ? 'low-power' : 'high-performance'
+      antialias: !weak, powerPreference: lite ? 'low-power' : 'high-performance'
     });
     if (!context || context.isContextLost()) return null;
     const modules = await Promise.race([
-      Promise.all([import('./gallery3d.js?v=47'), import('./textures.js?v=47')]),
+      Promise.all([import('./gallery3d.js?v=61'), import('./textures.js?v=47')]),
       new Promise(resolve => { timer = setTimeout(() => resolve(null), 6000); })
     ]);
     if (!modules || context.isContextLost()) return null;
@@ -153,6 +155,9 @@ async function bootstrap() {
         gallery.openTopDown();
       }
     },
+    onToggleRoom: () => {
+      gallery.toggleRoomView?.();
+    },
     onDetailPrev: () => {
       gallery.stepDetail(-1);
     },
@@ -206,6 +211,9 @@ async function bootstrap() {
     },
     onUserMove: () => {
     },
+    onRoomChange: (active) => {
+      ui.setRoomView(active);
+    },
     onPaintingClick: () => {
       audio.playEffect('click');
     },
@@ -254,6 +262,7 @@ async function bootstrap() {
     const day = previous?.activeDay || 1;
     const mode = previous?.mode || 'intro';
     try { previous?.destroy(); } catch (err) { console.warn(err); }
+    ui.setRoomView(false);
     if (mode === 'topdown') {
       ui.hideTopDown();
       setRoute(null);

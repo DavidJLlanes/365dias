@@ -17,6 +17,7 @@ export class GalleryUI {
     this.siteLogo = document.getElementById('site-logo');
 
     this.minimapBtn = document.getElementById('minimap');
+    this.roomBtn = document.getElementById('room-toggle');
     this.minimapPulseRing = document.getElementById('minimap-pulse-ring');
     this.minimapBadgeL1 = this.minimapBtn.querySelector('.badge-l1');
     this.minimapBadgeL2 = this.minimapBtn.querySelector('.badge-l2');
@@ -66,7 +67,9 @@ export class GalleryUI {
     this.wake = (event) => {
       // El primer toque recupera la interfaz sin abrir el cuadro bajo el dedo.
       if (event?.type === 'pointerdown' && body.classList.contains('contemplating')) {
-        event.stopPropagation();
+        // En la sala completa ese mismo gesto ya puede girar la mirada.
+        if (body.classList.contains('room-view')) event.wokeInterface = true;
+        else event.stopPropagation();
       }
       body.classList.remove('contemplating');
       clearTimeout(timer);
@@ -277,6 +280,11 @@ export class GalleryUI {
       this.callbacks.onToggleTopDown?.();
     });
 
+    this.roomBtn?.addEventListener('click', () => {
+      this.audio.playEffect('click');
+      this.callbacks.onToggleRoom?.();
+    });
+
     this.audioToggleBtn.addEventListener('click', () => {
       const active = this.audio.toggleMute();
       this.audioToggleBtn.classList.toggle('eq-on', active);
@@ -437,6 +445,11 @@ export class GalleryUI {
     this.detailUi.classList.remove('is-active');
     this.detailUi.setAttribute('aria-hidden', 'true');
     this.dpCursorEl.classList.remove('is-visible');
+  }
+
+  setRoomView(active) {
+    document.body.classList.toggle('room-view', active);
+    this.roomBtn?.setAttribute('aria-label', active ? 'Volver frente al cuadro' : 'Ver toda la sala');
   }
 
   triggerMinimapPulse() {

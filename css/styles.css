@@ -350,6 +350,78 @@ body.hud-visible #minimap {
   transform: translate(-50%, -50%) scale(1);
 }
 
+/* Sala completa: icono bajo la brújula, solo en móvil y en vertical */
+#room-toggle { display: none; }
+
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 640px) {
+  #room-toggle {
+    position: fixed;
+    top: 98px;
+    right: 29px;
+    width: 52px;
+    height: 48px;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.35));
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.22s;
+  }
+
+  body.hud-visible #room-toggle {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .flat-gallery #room-toggle { display: none; }
+
+  body:is(.contemplating, .cal-open, .tour-playing) #room-toggle,
+  body:has(#detail-ui.is-active, #topdown-ui.is-active) #room-toggle {
+    opacity: 0;
+    pointer-events: none;
+    transition-delay: 0s;
+  }
+
+  #room-toggle svg {
+    overflow: visible;
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.82);
+    stroke-width: 1;
+    stroke-linejoin: round;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  #room-toggle:active svg { transform: scale(0.92); }
+
+  /* La sala curva se recoge en un solo cuadro: el icono dice a dónde se vuelve */
+  #room-toggle :is(.room-wide, .room-near) {
+    transform-origin: 20px 14px;
+    transition: opacity 0.5s ease, transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  #room-toggle .room-near,
+  .room-view #room-toggle .room-wide {
+    opacity: 0;
+    transform: scaleX(0.4);
+  }
+
+  .room-view #room-toggle .room-near {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #room-toggle * { transition: none !important; }
+}
+
 /* ==========================================================================
    Contador inferior izquierdo (N / 365) + flechas de día / mes
    ========================================================================== */
