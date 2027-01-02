@@ -10,7 +10,7 @@
  * - Estado por foto y red en data/redes.json (pendiente, publicando, enviada, publicada, error): no duplica.
  *   createPost de Buffer no es idempotente, así que un corte a mitad de envío nunca se reintenta solo.
  * - La clave vive en un archivo privado FUERA del repositorio (BUFFER_SECRETS_FILE, por defecto
- *   ~/.365fotos/buffer.json, permisos 600). No vuelve al navegador ni se escribe en el log.
+ *   .secretos/buffer.json junto a data/, permisos 600). No vuelve al navegador ni se escribe en el log.
  * - Un fallo aquí nunca afecta a la web.
  */
 import fsp from 'node:fs/promises';
@@ -78,7 +78,9 @@ const gql = (value) => JSON.stringify(String(value).toWellFormed());
 export function createRedes(opts) {
   const { dataDir, siteUrl, writeJsonAtomic, readJsonFile, getPhoto, listYears, listPublicDays } = opts;
   const STATE_PATH = path.join(dataDir, 'redes.json');
-  const SECRETS_PATH = process.env.BUFFER_SECRETS_FILE || path.join(os.homedir(), '.365fotos', 'buffer.json');
+  // Junto a data/, no dentro: así no entra en las copias de seguridad ni la sirve la web, y el servidor siempre puede escribirla
+  const SECRETS_PATH = process.env.BUFFER_SECRETS_FILE || path.join(path.dirname(path.resolve(dataDir)), '.secretos', 'buffer.json');
+  const LEGACY_SECRETS_PATH = path.join(os.homedir(), '.365fotos', 'buffer.json'); // primera versión: solo se lee
 
   let state = null;
   let secrets = null;
@@ -137,6 +139,7 @@ export function createRedes(opts) {
   async function loadSecrets() {
     if (secrets) return secrets;
     secrets = await readJsonFile(SECRETS_PATH, null);
+    if (!secrets?.apiKey && !process.env.BUFFER_SECRETS_FILE) secrets = await readJsonFile(LEGACY_SECRETS_PATH, null).catch(() => null);
     if (!secrets?.apiKey && process.env.BUFFER_API_KEY) {
       try {
         await connect(process.env.BUFFER_API_KEY);
@@ -536,6 +539,7 @@ export function createRedes(opts) {
     await loadSecrets();
     secrets = null;
     await fsp.unlink(SECRETS_PATH).catch(() => {});
+    if (!process.env.BUFFER_SECRETS_FILE) await fsp.unlink(LEGACY_SECRETS_PATH).catch(() => {});
     state.settings = { ...state.settings, auto: false, autoSince: null };
     await saveState();
   }
