@@ -57,6 +57,18 @@ data/fotos/2027/01-enero/
 - Al arrancar, el servidor pasa a esta carpeta las fotos guardadas con la organización anterior (`images/0003.webp` y `data/originales/03-enero-2027.jpg`) sin sobrescribir nada.
 - La galería pide su foto en `/images/0003.webp`, una dirección sin archivo detrás: abierta en una pestaña lleva a la página de la foto y desde fuera de la web da 404.
 
+## Redes: Instagram y Threads (por Buffer)
+
+`redes.mjs` publica cada foto en Instagram y Threads a través de [Buffer](https://buffer.com), sin crear ninguna app de Meta: las cuentas se conectan en Buffer con un inicio de sesión normal (Instagram profesional, sin página de Facebook) y aquí solo se guarda una clave personal de la API de Buffer. Buffer publica por dentro con las API oficiales de Meta. Se gestiona en `/admin` → «Redes».
+
+- **Imagen:** la del cuadro en 3:4 que el panel ya guarda como versión «descarga», que Instagram publica entera. Buffer la descarga por un enlace temporal de 30 minutos (`/api/redes/img/…`) que solo existe mientras se envía.
+- **Automática, desactivada por defecto.** Al activarla solo se publican las fotos que se hagan públicas a partir de ese momento y que sean de hoy o de ayer. Nunca fotos antiguas ni programadas.
+- **Una foto:** «Probar publicación en redes» envía de verdad una foto ya pública, en dos clics, sin anotarla. «Publicar» la envía y la anota.
+- **Sin duplicados:** el estado por foto y red (pendiente, enviada a Buffer, publicada, error) está en `data/redes.json`. Si falla la preparación (imagen, límite de Buffer) reintenta a los 5 min, 15 min, 1 h y 3 h. Un corte al crear la publicación no se reintenta solo, porque Buffer no lo impide duplicar: queda en error con «Reintentar».
+- **Clave:** se pega en el panel y se guarda en `~/.365fotos/buffer.json` (permisos 600, fuera del repositorio y de la web; otra ruta con `BUFFER_SECRETS_FILE`, o la variable `BUFFER_API_KEY`). No vuelve al navegador ni va al log.
+- **Pie:** plantilla editable con `{dia}`, `{fecha}`, `{texto}` y `{url}`; se puede desactivar.
+- Un fallo de Buffer nunca afecta a la web. Prueba: `node tests/redes.mjs`.
+
 ## Originales y visor
 
 El nombre del archivo corresponde al día asignado al marco. Un JPEG conserva su imagen y sus metadatos, salvo la fecha.
