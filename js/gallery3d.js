@@ -734,6 +734,13 @@ export class Gallery3D {
     this.roomFlight = this.isTransitioning;
   }
 
+  /** Abre la foto del día que marca el contador. */
+  openActiveDay() {
+    if (this.isFlightControlled || this.roomFlight) return;
+    if (this.mode === 'topdown') this.closeTopDown(this.activeDay);
+    else if (this.mode === 'gallery') this.openDetail(this.activeDay);
+  }
+
   /** Salto directo a un día, esté donde esté: de un lado a otro se cruza la sala en línea recta. */
   goToDay(day) {
     if (this.mode === 'intro' || this.isFlightControlled) return;

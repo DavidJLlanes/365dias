@@ -1,12 +1,12 @@
 /* 365Fotos.es — service worker: hace instalables la web y el panel y deja una página discreta sin conexión.
    No toca /admin ni /api (contraseña y datos privados siempre van directos al servidor). */
-const VERSION = 'v3';
+const VERSION = 'v4';
 // Tope de archivos guardados: sin él, cada ?v= nuevo se acumulaba para siempre en el móvil
 const MAX_STATIC_ENTRIES = 160;
 const MAX_PAGE_ENTRIES = 30;
 const STATIC_CACHE = `365-static-${VERSION}`;
 const PAGES_CACHE = `365-pages-${VERSION}`;
-const PRECACHE = ['/offline.html', '/icons/icon-192.png', '/favicon.ico'];
+const PRECACHE = ['/offline.html', '/js/no-zoom.js?v=1', '/icons/icon-192.png', '/favicon.ico'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(STATIC_CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));

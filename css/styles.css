@@ -595,6 +595,28 @@ body.hud-visible #day-counter {
   transform: translate(-50%, 0);
 }
 
+/* El número del día abre su foto; se ve exactamente igual que el resto del contador */
+.day-open {
+  position: relative;
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Zona cómoda para el dedo, sin llegar a las flechas */
+.day-open::after {
+  content: "";
+  position: absolute;
+  inset: -12px -16px -12px -4px;
+}
+
 .day-digits {
   display: inline-flex;
   align-items: center;

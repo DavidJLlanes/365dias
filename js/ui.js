@@ -24,6 +24,7 @@ export class GalleryUI {
     this.minimapMarker = document.getElementById('minimap-marker');
     this.minimapCone = document.getElementById('minimap-cone');
 
+    this.dayOpenBtn = document.getElementById('day-open');
     this.dayDigitsEl = document.getElementById('day-digits');
     this.counterDateWhisper = document.getElementById('counter-date-whisper');
     this.navFirstDayBtn = document.getElementById('nav-first-day');
@@ -317,6 +318,11 @@ export class GalleryUI {
       this.callbacks.onTopDownClose?.();
     });
 
+    this.dayOpenBtn?.addEventListener('click', () => {
+      this.audio.playEffect('click');
+      this.callbacks.onOpenDay?.();
+    });
+
     this.navFirstDayBtn?.addEventListener('click', () => {
       this.audio.playEffect('click');
       this.callbacks.onFirstDay?.();
@@ -394,6 +400,7 @@ export class GalleryUI {
       this.showDateWhisper(dayIndex, this.topdownUi.classList.contains('is-active'));
     }
     if (str === this.lastCounterText) return;
+    this.dayOpenBtn?.setAttribute('aria-label', `Abrir la foto del día ${str}`);
 
     if (str.length !== this.lastCounterText.length) {
       this.initCounter(str);
