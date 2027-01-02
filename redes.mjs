@@ -38,7 +38,9 @@ const CAPTION_LIMITS = { ig: 2200, threads: 500 };
 const MAX_TEMPLATE_CHARS = 1000;
 const MAX_KEY_CHARS = 512;
 
-export const DEFAULT_CAPTION_TEMPLATE = 'Día {dia} · 365Fotos.es\n{url}';
+export const DEFAULT_CAPTION_TEMPLATE = '{fecha}';
+// Plantilla de la primera versión: si quedó guardada sin tocar, pasa sola a la nueva
+const OLD_DEFAULT_TEMPLATE = 'Día {dia} · 365Fotos.es\n{url}';
 
 const DEFAULT_SETTINGS = {
   auto: false,
@@ -99,6 +101,9 @@ export function createRedes(opts) {
       posts: raw.posts && typeof raw.posts === 'object' ? raw.posts : {},
       tests: Array.isArray(raw.tests) ? raw.tests : []
     };
+    if (String(state.settings.captionTemplate || '').trim() === OLD_DEFAULT_TEMPLATE) {
+      state.settings.captionTemplate = DEFAULT_CAPTION_TEMPLATE;
+    }
     // Un envío cortado a medias (reinicio) pudo llegar a Buffer: se deja para revisar a mano, nunca se repite solo
     let changed = false;
     for (const days of Object.values(state.posts)) {

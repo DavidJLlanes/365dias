@@ -113,8 +113,7 @@ try {
   const ig = posts().find((c) => c.q.includes('chIG')), th = posts().find((c) => c.q.includes('chTH'));
   assert.ok(ig.q.includes('instagram: { type: post, shouldShareToFeed: true }'));
   assert.ok(!th.q.includes('instagram'));
-  assert.ok(ig.q.includes('customScheduled') && ig.q.includes('Día 11 · 365Fotos.es'));
-  assert.ok(ig.q.includes('/2027/11'));
+  assert.ok(ig.q.includes('customScheduled') && ig.q.includes('text: "11 de enero de 2027"') && !ig.q.includes('365Fotos.es'));
   const up = calls.find((c) => c.kind === 'subida');
   assert.equal(up.metadata.filename, '365Fotos-11-01-2027.jpg');
   assert.equal(up.metadata.organizationId, 'org1');
