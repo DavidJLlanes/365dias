@@ -10,6 +10,7 @@ const STATUS = {
   'en curso': 'en curso…',
   enviada: 'enviada a Buffer',
   publicada: 'publicada',
+  'sin confirmar': 'sin confirmar',
   error: 'error'
 };
 
@@ -280,6 +281,12 @@ export class RedesPanel {
       .catch((err) => this.app.showToast(err.message, 'error'));
   }
 
+  /** ¿Esa foto ya salió como prueba en alguna de esas redes? */
+  testedOn(year, day, networks) {
+    const live = ['en curso', 'publicando', 'enviada', 'publicada', 'sin confirmar'];
+    return (this.data?.tests || []).some((t) => t.year === year && t.day === day && networks.includes(t.network) && live.includes(t.status));
+  }
+
   networks() {
     const out = [];
     if (this.testIgEl.checked && !this.testIgEl.disabled) out.push('ig');
@@ -313,7 +320,11 @@ export class RedesPanel {
     if (this.confirming !== kind) {
       this.resetConfirm(false);
       this.confirming = kind;
-      btn.textContent = `Confirmar: se enviará a ${networks.map((n) => NAMES[n]).join(' y ')}`;
+      const [y0, d0] = this.dayEl.value.split(':').map(Number);
+      const tested = kind === 'publish' && this.testedOn(y0, d0, networks);
+      btn.textContent = tested
+        ? 'Ya salió como prueba: confirmar y publicar'
+        : `Confirmar: se enviará a ${networks.map((n) => NAMES[n]).join(' y ')}`;
       btn.classList.add('btn-danger');
       this.confirmTimer = setTimeout(() => this.resetConfirm(), 6000);
       return;
@@ -325,7 +336,7 @@ export class RedesPanel {
       this.render(await this.request(`/api/admin/redes/${kind === 'test' ? 'prueba' : 'publicar'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ year, day, networks })
+        body: JSON.stringify({ year, day, networks, confirmTest: kind === 'publish' && this.testedOn(year, day, networks) })
       }));
       this.app.showToast('En marcha: tarda un par de minutos', 'ok');
     } catch (err) {

@@ -359,6 +359,10 @@ export function createRedes(opts) {
   }
 
   /** Fotos que se hacen públicas después de activar la automática, de hoy o de ayer. */
+  const TEST_LIVE = ['en curso', 'publicando', 'enviada', 'publicada', 'sin confirmar'];
+  /** Redes donde esa foto ya salió (o está saliendo) como prueba. */
+  const testedOn = (year, day, networks) => networks.filter((n) => state.tests.some((t) => t.year === year && t.day === day && t.network === n && TEST_LIVE.includes(t.status)));
+
   async function enqueueNew() {
     const s = state.settings;
     if (!s.auto || !s.autoSince || !secrets?.apiKey) return false;
@@ -372,6 +376,7 @@ export function createRedes(opts) {
           if (!s[n] || !secrets.channels?.[n]) continue;
           const entry = entryFor(year, day, true);
           if (entry[n]) continue; // ya enviada, en cola o con error: nunca se duplica
+          if (testedOn(year, day, [n]).length) continue; // ya salió como prueba: la automática no la repite
           entry[n] = { status: 'pendiente', attempts: 0, nextAt: now, queuedAt: now };
           changed = true;
         }
@@ -427,10 +432,10 @@ export function createRedes(opts) {
     const items = [];
     for (const [y, days] of Object.entries(state.posts)) {
       for (const [d, entry] of Object.entries(days)) {
-        for (const n of NETWORKS) if (entry[n]?.status === 'enviada') items.push({ y, d, n, e: entry[n] });
+        for (const n of NETWORKS) if (['enviada', 'sin confirmar'].includes(entry[n]?.status)) items.push({ y, d, n, e: entry[n] });
       }
     }
-    for (const t of state.tests) if (t.status === 'enviada') items.push({ y: t.year, d: t.day, n: t.network, e: t });
+    for (const t of state.tests) if (['enviada', 'sin confirmar'].includes(t.status)) items.push({ y: t.year, d: t.day, n: t.network, e: t });
     for (const { n, e } of items.slice(0, 6)) {
       if (now < (e.dueAt || e.sentAt || 0) + VERIFY_AFTER_MS) continue;
       try {
@@ -438,9 +443,10 @@ export function createRedes(opts) {
         if (result) {
           Object.assign(e, result, { at: now });
           changed = true;
-        } else if (now > (e.dueAt || e.sentAt) + VERIFY_UNTIL_MS) {
-          e.note = 'Buffer no lo ha confirmado: míralo en Buffer.';
-          e.status = 'publicada';
+        } else if (e.status === 'enviada' && now > (e.dueAt || e.sentAt) + VERIFY_UNTIL_MS) {
+          // No se da por publicada sin que Buffer lo diga; se sigue comprobando por si llega después
+          e.note = 'Buffer no lo ha confirmado: míralo en Buffer antes de reintentar.';
+          e.status = 'sin confirmar';
           changed = true;
         }
       } catch {
@@ -485,6 +491,7 @@ export function createRedes(opts) {
         }
       }
     }
+    for (const it of items) if (it.status === 'sin confirmar') warnings.push(`${NAMES[it.network]}: Buffer no ha confirmado el día ${it.day}. Míralo en Buffer.`);
     items.sort((a, b) => (b.year - a.year) || (b.day - a.day));
     const connected = Boolean(secrets?.apiKey);
     const channels = connected ? { ig: secrets.channels?.ig?.name || null, threads: secrets.channels?.threads?.name || null } : { ig: null, threads: null };
@@ -586,13 +593,17 @@ export function createRedes(opts) {
   }
 
   /** Publicación real de una foto concreta (por ejemplo, una de antes de activar la automática). */
-  async function publishNow(year, day, networks) {
+  async function publishNow(year, day, networks, { confirmTest = false } = {}) {
     await loadState();
     await loadSecrets();
     const list = validateNetworks(networks);
     const photo = await getPhoto(year, day);
     if (!photo?.exists) throw new RedesError('Ese día no tiene foto.');
     if (!photo.isPublic) throw new RedesError('Esa foto aún no es pública.');
+    const tested = testedOn(year, day, list);
+    if (tested.length && !confirmTest) {
+      throw new RedesError(`El día ${day} ya salió como prueba en ${tested.map((n) => NAMES[n]).join(' y ')}. Bórrala en la red y vuelve a publicar confirmando.`);
+    }
     const entry = entryFor(year, day, true);
     const taken = list.filter((n) => entry[n]);
     if (taken.length) throw new RedesError(`Ya está en la lista de ${taken.map((n) => NAMES[n]).join(' y ')}. Si falló, usa «Reintentar».`);
