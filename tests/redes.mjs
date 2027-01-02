@@ -93,6 +93,25 @@ try {
   assert.equal((await fsp.stat(process.env.BUFFER_SECRETS_FILE)).mode & 0o777, 0o600);
   assert.equal((await fsp.readFile(path.join(tmp, 'data', 'redes.json')).catch(() => '')).includes(KEY), false);
 
+  // Si la clave no se puede guardar en disco, no queda como conectada
+  {
+    const saved = process.env.BUFFER_SECRETS_FILE;
+    await fsp.writeFile(path.join(tmp, 'archivo'), 'x');
+    process.env.BUFFER_SECRETS_FILE = path.join(tmp, 'archivo', 'no', 'buffer.json');
+    const malo = make();
+    await assert.rejects(malo.setAccount(KEY), /no puede guardarla/);
+    assert.equal((await malo.getStatus()).connected, false);
+    process.env.BUFFER_SECRETS_FILE = saved;
+  }
+
+  // Activar la automática y reiniciar no pierde la clave
+  await redes.updateSettings({ auto: true, ig: true, threads: true, captionEnabled: true, captionTemplate: '{fecha}' });
+  redes = make();
+  assert.equal((await redes.getStatus()).connected, true, 'la clave sigue tras activar y reiniciar');
+  await redes.updateSettings({ auto: false });
+  redes = make();
+  assert.equal((await redes.getStatus()).connected, true);
+
   // Desactivada por defecto: una foto pública de hoy no sale sola
   put(10, { moment: Date.now() - 1000 });
   await redes.tick();
